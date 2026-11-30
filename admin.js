@@ -189,6 +189,7 @@ function staffCard(p) {
       ${self ? '' : `<label class="role-pick"><span>Роль</span><select data-staff="role" aria-label="Роль для ${escapeHTML(personLabel(p))}">${options}</select></label>
       <button type="button" class="btn btn-primary" data-staff="activate">${p.status === 'active' ? 'Сохранить роль' : 'Открыть доступ'}</button>
       ${p.status !== 'blocked' ? '<button type="button" class="btn" data-staff="block">Закрыть доступ</button>' : ''}
+      <button type="button" class="btn" data-staff="password">Новый пароль</button>
       ${INVITES_ENABLED && p.status !== 'pending' ? '<button type="button" class="btn" data-staff="reset">Ссылка для смены пароля</button>' : ''}`}
       <button type="button" class="text-btn" data-staff="rename">Изменить имя</button>
       ${self ? '' : '<button type="button" class="text-btn danger" data-staff="delete">Удалить</button>'}
@@ -230,6 +231,13 @@ async function staffAction(button) {
     return;
   }
   if (action === 'reset') { await issueLink(p.email, 'recovery'); return; }
+  if (action === 'password') {
+    if (!window.confirm('Создать новый пароль для «' + personLabel(p) + '»?\nСтарый пароль перестанет работать.')) return;
+    if (DEMO_MODE) throw new Error('В демо-режиме пароли не создаются.');
+    showIssuedPassword(await staffFunction({ type: 'password', user_id: id }), 'Новый пароль для ' + personLabel(p));
+    note('Пароль создан. Передайте его сотруднику лично.');
+    return;
+  }
   if (action === 'delete') {
     if (!window.confirm('Удалить сотрудника «' + personLabel(p) + '»?\n\nУчётная запись будет удалена, войти он больше не сможет. Отметки, которые он поставил, и история сохранятся. Вернуть сотрудника можно, создав для него новое приглашение.')) return;
     if (DEMO_MODE) staffState.list = staffState.list.filter(x => x.user_id !== id);
@@ -262,6 +270,32 @@ adminEl('approve-all').onclick = event => perform(event.currentTarget, async () 
   await loadAccounts();
   note('Доступ открыт: ' + pending.length + '.');
 });
+
+/** Показ выданного пароля (один раз) с кнопкой «Скопировать для отправки». */
+function showIssuedPassword(data, title) {
+  adminEl('issued-password-title').textContent = title;
+  adminEl('issued-email').textContent = data.email;
+  adminEl('issued-pw').textContent = data.password;
+  adminEl('issued-password').hidden = false;
+  adminEl('issued-password').scrollIntoView({ block: 'center', behavior: 'smooth' });
+}
+adminEl('issued-copy').onclick = event => perform(event.currentTarget, async () => {
+  const text = 'Журнал посещаемости Мастеров\nСайт: https://sotvorchestvo.github.io\nПочта: ' + adminEl('issued-email').textContent
+    + '\nПароль: ' + adminEl('issued-pw').textContent + '\n(пароль вводится латинскими буквами, вместе с чёрточками)';
+  try { await navigator.clipboard.writeText(text); note('Скопировано. Отправьте сотруднику лично.'); } catch { note('Не удалось скопировать — перепишите данные вручную.'); }
+});
+adminEl('create-staff').onsubmit = event => {
+  event.preventDefault();
+  const form = event.currentTarget, f = form.elements;
+  perform(form.querySelector('button'), async () => {
+    if (DEMO_MODE) throw new Error('В демо-режиме сотрудники не добавляются.');
+    const data = await staffFunction({ type: 'create', email: f.email.value.trim(), full_name: f.full_name.value.trim(), role: f.role.value });
+    showIssuedPassword(data, 'Добавлен: ' + f.full_name.value.trim());
+    form.reset();
+    await loadAccounts();
+    note('Сотрудник добавлен, доступ открыт. Передайте ему почту и пароль.');
+  });
+};
 
 /* ---------- Сводка ---------- */
 async function renderSummary() {

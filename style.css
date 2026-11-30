@@ -736,3 +736,13 @@ body.training-on .main::before { content: 'Учебный класс · трен
 .chip.ghost { border-style: dashed; color: var(--accent-text); }
 .section-chips { display: flex; gap: 8px; flex-wrap: wrap; }
 .section-chips .count { margin-left: 6px; font-weight: 500; opacity: .75; }
+.pw-field { position: relative; display: flex; }
+.pw-field input { padding-right: 96px; }
+.pw-toggle { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); min-height: 36px; padding: 0 12px; border-radius: 9px; font-size: 13px; font-weight: 600; color: var(--accent-text); }
+.pw-toggle:hover { background: var(--accent-soft); }
+.pw-warning { margin: -6px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--excused-bg); color: var(--excused); font-size: 13px; font-weight: 600; }
+.issued-password { margin-top: 14px; padding: 16px 18px; border-radius: 14px; border: 2px solid var(--present); background: var(--present-bg); }
+.issued-password dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 8px 0; }
+.issued-password dt { color: var(--muted); font-size: 13px; }
+.issued-password dd { margin: 0; font-weight: 600; word-break: break-all; }
+.pw-big { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 22px; letter-spacing: .04em; }

@@ -123,7 +123,8 @@
         </div>
         <form id="staff-login">
           <label>Электронная почта<input type="email" name="email" autocomplete="username" required></label>
-          <label>Пароль<input type="password" name="password" autocomplete="current-password" required></label>
+          <label>Пароль<span class="pw-field"><input type="password" name="password" autocomplete="current-password" required><button type="button" class="pw-toggle" data-pw-toggle aria-label="Показать пароль">Показать</button></span></label>
+          <p class="pw-warning" data-pw-warning hidden></p>
           <button class="btn btn-primary btn-wide" type="submit">Войти</button>
           <button type="button" class="text-btn" id="forgot-password">Забыли пароль?</button>
         </form>
@@ -237,6 +238,22 @@
           <p class="muted small">Ссылка действует 24 часа. Сотрудник откроет её, придумает пароль — и доступ откроется сразу.</p>
           <form id="issue-invite" class="control-row"><label class="field">Электронная почта сотрудника<input name="email" type="email" required placeholder="name@example.ru"></label><button class="btn btn-primary">Создать приглашение</button></form>
           <div id="issued-invite" class="control-row" hidden><label class="field"><span id="invite-url-label">Передайте ссылку лично этому сотруднику</span><input id="invite-url" type="text" readonly></label><button type="button" id="invite-copy" class="btn">Скопировать</button></div>
+        </div>
+        <div class="card admin-card">
+          <h3>Добавить вручную — с готовым паролем</h3>
+          <p class="muted small">Если ссылка не открывается или сотрудник не может придумать пароль. Журнал сам создаст пароль из латинских букв и цифр — передайте его лично. Доступ открывается сразу.</p>
+          <form id="create-staff" class="control-row">
+            <label class="field">Фамилия, имя и отчество<input name="full_name" maxlength="120" required placeholder="Иванова Мария Петровна"></label>
+            <label class="field">Электронная почта<input name="email" type="email" required placeholder="name@example.ru"></label>
+            <label class="field">Роль<select name="role"><option value="user">Учитель</option><option value="curator">Куратор</option><option value="admin">Администратор</option></select></label>
+            <button class="btn btn-primary">Добавить и создать пароль</button>
+          </form>
+          <div id="issued-password" class="issued-password" hidden>
+            <p class="eyebrow" id="issued-password-title">Данные для входа</p>
+            <dl><dt>Сайт</dt><dd>https://sotvorchestvo.github.io</dd><dt>Почта</dt><dd id="issued-email"></dd><dt>Пароль</dt><dd id="issued-pw" class="pw-big"></dd></dl>
+            <p class="muted small">Пароль показан один раз. Вводить латинскими буквами, маленькими, вместе с чёрточками. Потом его можно сменить по ссылке «Забыли пароль?».</p>
+            <button type="button" class="btn" id="issued-copy">Скопировать для отправки</button>
+          </div>
         </div>
         <div class="staff-toolbar">
           <label class="search"><svg aria-hidden="true"><use href="#i-search"/></svg><input id="staff-search" type="search" placeholder="Найти по имени или почте" aria-label="Найти сотрудника"></label>

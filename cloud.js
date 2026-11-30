@@ -219,3 +219,26 @@ async function signOut() {
   else toast('Не удалось выйти. Проверьте соединение.');
 }
 $$('[data-exit]').forEach(button => { button.onclick = signOut; });
+
+/* Поле пароля: «Показать» и подсказка о русской раскладке или Caps Lock. */
+$$('[data-pw-toggle]').forEach(button => {
+  button.onclick = () => {
+    const input = button.parentElement.querySelector('input');
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    button.textContent = show ? 'Скрыть' : 'Показать';
+    button.setAttribute('aria-label', show ? 'Скрыть пароль' : 'Показать пароль');
+  };
+});
+$$('#staff-login input[name="password"]').forEach(input => {
+  const warn = input.closest('form').querySelector('[data-pw-warning]');
+  const check = event => {
+    const messages = [];
+    if (/[а-яё]/i.test(input.value)) messages.push('Включена русская раскладка — пароль вводится латинскими буквами.');
+    if (event?.getModifierState?.('CapsLock')) messages.push('Включён Caps Lock — большие буквы.');
+    warn.textContent = messages.join(' ');
+    warn.hidden = !messages.length;
+  };
+  input.addEventListener('input', check);
+  input.addEventListener('keyup', check);
+});
