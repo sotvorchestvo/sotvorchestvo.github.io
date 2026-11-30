@@ -25,6 +25,7 @@
 <script src="tour.js" defer></script>
 <script src="import.js" defer></script>
 <script src="manage.js" defer></script>
+<script src="admin.js" defer></script>
 <script src="app.js" defer></script>
 </head>
 <body>
@@ -59,6 +60,8 @@
     </g>
     <image x="648" y="25" width="99" height="99" href="data:image/webp;base64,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"/>
   </symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15z"/><path d="M10 20.5a2.2 2.2 0 004 0"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></symbol>
   <symbol id="i-parents" viewBox="0 0 24 24"><circle cx="8" cy="7" r="3"/><circle cx="17" cy="9" r="2.3"/><path d="M2.5 20c.6-3.6 2.8-5.5 5.5-5.5s4.9 1.9 5.5 5.5M13.5 15.2c1-.8 2.1-1.2 3.5-1.2 2.3 0 4 1.6 4.5 4.5"/></symbol>
   <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></symbol>
 </svg>
@@ -78,11 +81,12 @@
       <button class="nav-item" data-view-btn="stats"><svg><use href="#i-stats"/></svg><span>Статистика</span></button>
       <p class="side-caption">Кураторам</p>
       <button class="nav-item" data-view-btn="curators"><svg><use href="#i-parents"/></svg><span>Работа с родителями</span><b class="badge" data-curator-badge hidden></b></button>
+      <p class="side-caption" data-admin-only hidden>Администратору</p>
+      <button class="nav-item" data-admin-only data-view-btn="admin" hidden><svg><use href="#i-shield"/></svg><span>Панель управления</span><b class="badge" data-admin-badge hidden></b></button>
     </nav>
     <div class="side-bottom">
       <button class="nav-item" data-open-help><svg><use href="#i-help"/></svg><span>Как заполнять</span></button>
       <button class="nav-item" data-theme-toggle><svg class="only-dark"><use href="#i-sun"/></svg><svg class="only-light"><use href="#i-moon"/></svg><span class="only-dark">Светлая тема</span><span class="only-light">Тёмная тема</span></button>
-      <button class="nav-item" data-admin-only data-open-manage hidden><svg><use href="#i-settings"/></svg><span>Управление</span></button>
       <button class="nav-item" data-exit hidden><svg><use href="#i-exit"/></svg><span>Выйти</span></button>
     </div>
   </aside>
@@ -94,6 +98,7 @@
       <div class="top-actions">
         <span class="sync-pill" data-sync data-state="ok" hidden data-staff-only><i></i><span data-sync-text>Сохранено</span></span>
         <span class="role-label" id="staff-role"></span>
+        <button class="bell-btn" id="bell" data-staff-only hidden aria-haspopup="dialog"><svg><use href="#i-bell"/></svg><span class="bell-text">Уведомления</span><b class="badge" id="bell-count" hidden></b></button>
         <button class="btn btn-primary" data-export hidden data-staff-only disabled><svg><use href="#i-download"/></svg><span>Скачать Excel</span></button>
       </div>
     </header>
@@ -117,16 +122,17 @@
           <button type="button" id="tab-register" aria-pressed="false">Регистрация</button>
         </div>
         <form id="staff-login">
-          <label>Рабочая почта<input type="email" name="email" autocomplete="username" required></label>
+          <label>Электронная почта<input type="email" name="email" autocomplete="username" required></label>
           <label>Пароль<input type="password" name="password" autocomplete="current-password" required></label>
           <button class="btn btn-primary btn-wide" type="submit">Войти</button>
           <button type="button" class="text-btn" id="forgot-password">Забыли пароль?</button>
         </form>
         <form id="staff-register" hidden>
-          <label>Рабочая почта<input type="email" name="email" autocomplete="email" required></label>
+          <label>Фамилия, имя и отчество<input name="full_name" autocomplete="name" maxlength="120" placeholder="Например, Иванова Мария Петровна" required></label>
+          <label>Электронная почта<input type="email" name="email" autocomplete="email" required></label>
           <label>Пароль от 10 символов<input type="password" name="password" minlength="10" autocomplete="new-password" required></label>
           <label>Повторите пароль<input type="password" name="repeat" minlength="10" autocomplete="new-password" required></label>
-          <label>Для какой роли нужен доступ<select name="role"><option value="user">Пользователь — ведение посещаемости</option><option value="admin">Администратор — управление журналом</option></select></label>
+          <label>Для какой роли нужен доступ<select name="role"><option value="user">Учитель — ведение посещаемости</option><option value="curator">Куратор — учитель и работа с родителями</option><option value="admin">Администратор — управление журналом</option></select></label>
           <button class="btn btn-primary btn-wide" type="submit">Зарегистрироваться</button>
         </form>
         <p id="auth-message" class="form-message" role="status" aria-live="polite"></p>
@@ -200,6 +206,60 @@
     <!-- Работа кураторов с родителями -->
     <section class="view" id="curators-view" hidden></section>
 
+    <!-- Панель управления (администратор) -->
+    <section class="view admin-view" id="admin-view" hidden>
+      <div class="page-head">
+        <div class="page-title">
+          <p class="eyebrow">Администратору</p>
+          <h1 id="admin-title">Панель управления</h1>
+        </div>
+      </div>
+      <div class="admin-tabs" role="group" aria-label="Разделы управления">
+        <button data-panel="summary" aria-pressed="true"><svg><use href="#i-stats"/></svg>Сводка</button>
+        <button data-panel="accounts" aria-pressed="false"><svg><use href="#i-parents"/></svg>Сотрудники<b class="badge" data-admin-badge hidden></b></button>
+        <button data-panel="roster" aria-pressed="false"><svg><use href="#i-class"/></svg>Ученики</button>
+        <button data-panel="settings" aria-pressed="false"><svg><use href="#i-settings"/></svg>Настройки</button>
+        <button data-panel="audit" aria-pressed="false"><svg><use href="#i-layers"/></svg>История</button>
+        <button data-panel="import" aria-pressed="false"><svg><use href="#i-download"/></svg>Книга Excel</button>
+      </div>
+      <p id="admin-message" class="form-message" role="status" aria-live="polite"></p>
+      <section data-view="summary" id="admin-summary"></section>
+      <section data-view="roster" class="card admin-card" hidden>
+        <label class="field">Класс или экзаменационная группа<select id="manage-group"></select></label>
+        <p class="muted small">Изменения применяются ко всем листам выбранного класса или группы за II–IV четверти. Отметки выбывшего ученика сохраняются в архиве.</p>
+        <form id="student-add" class="control-row"><label class="field">Фамилия и имя ученика<input name="name" placeholder="Например, Иванова Мария" maxlength="150" minlength="2" required></label><button class="btn btn-primary">Добавить</button></form>
+        <div class="control-row"><label class="field">Найти ученика<input id="roster-filter" type="search"></label><label class="field">Список<select id="roster-mode"><option value="active">Ученики класса</option><option value="archive">Архив</option></select></label></div>
+        <div id="manage-students" class="manage-list"></div>
+      </section>
+      <section data-view="accounts" hidden>
+        <div class="card admin-card">
+          <h3>Пригласить сотрудника</h3>
+          <p class="muted small">Ссылка действует 24 часа. Сотрудник откроет её, придумает пароль — и доступ откроется сразу.</p>
+          <form id="issue-invite" class="control-row"><label class="field">Электронная почта сотрудника<input name="email" type="email" required placeholder="name@example.ru"></label><button class="btn btn-primary">Создать приглашение</button></form>
+          <div id="issued-invite" class="control-row" hidden><label class="field"><span id="invite-url-label">Передайте ссылку лично этому сотруднику</span><input id="invite-url" type="text" readonly></label><button type="button" id="invite-copy" class="btn">Скопировать</button></div>
+        </div>
+        <div class="staff-toolbar">
+          <label class="search"><svg aria-hidden="true"><use href="#i-search"/></svg><input id="staff-search" type="search" placeholder="Найти по имени или почте" aria-label="Найти сотрудника"></label>
+          <div class="segmented" role="group" aria-label="Показать" id="staff-filter">
+            <button data-filter="all" aria-pressed="true">Все</button><button data-filter="pending" aria-pressed="false">Ждут решения</button><button data-filter="active" aria-pressed="false">С доступом</button><button data-filter="blocked" aria-pressed="false">Закрыт доступ</button>
+          </div>
+          <button type="button" class="btn btn-primary" id="approve-all" hidden>Одобрить всех ожидающих</button>
+        </div>
+        <div id="manage-accounts" class="staff-list"></div>
+      </section>
+      <section data-view="settings" id="admin-settings" hidden></section>
+      <section data-view="audit" class="card admin-card" hidden>
+        <form id="history-filter" class="control-row">
+          <label class="field">Действие<select id="action-filter"><option value="">Все действия</option><option value="mark">Отметки</option><option value="access">Доступ и настройки</option><option value="registration">Регистрации</option><option value="invite">Приглашения и объявления</option><option value="add">Добавление учеников</option><option value="archive">Архивирование</option><option value="restore">Восстановление</option></select></label>
+          <label class="field">Сотрудник<input id="actor-filter" type="search" placeholder="Почта или часть имени"></label>
+          <button class="btn">Показать</button>
+        </form>
+        <div id="manage-history" class="manage-list"></div>
+        <button type="button" id="history-next" class="btn" hidden>Показать ещё</button>
+      </section>
+      <section data-view="import" class="card admin-card" hidden><div id="import-panel"></div></section>
+    </section>
+
     <p id="empty-state" class="empty" hidden>Для этого выбора журналов пока нет.</p>
   </main>
 </div>
@@ -262,8 +322,8 @@
       <button type="button" data-theme-toggle><svg class="only-dark"><use href="#i-sun"/></svg><svg class="only-light"><use href="#i-moon"/></svg><span class="only-dark">Светлая тема</span><span class="only-light">Тёмная тема</span></button>
       <button type="button" data-export><svg><use href="#i-download"/></svg>Скачать Excel</button>
       <button type="button" data-open-help><svg><use href="#i-help"/></svg>Как заполнять журнал</button>
-      <button type="button" data-start-tour><svg><use href="#i-layers"/></svg>Пройти обучение</button>
-      <button type="button" data-admin-only data-open-manage hidden><svg><use href="#i-settings"/></svg>Управление журналом</button>
+      <button type="button" data-start-tour><svg><use href="#i-layers"/></svg>Тренировка на учебном классе</button>
+      <button type="button" data-admin-only data-view-btn="admin" hidden><svg><use href="#i-shield"/></svg>Панель управления<b class="badge" data-admin-badge hidden></b></button>
       <button type="button" data-exit hidden><svg><use href="#i-exit"/></svg>Выйти</button>
     </div>
   </form>
@@ -273,7 +333,7 @@
 <dialog id="help-dialog" class="sheet">
   <form method="dialog">
     <header class="sheet-head"><h3>Как заполнять журнал</h3><button class="icon-btn" aria-label="Закрыть"><svg><use href="#i-close"/></svg></button></header>
-    <button type="button" class="btn btn-accent btn-wide tour-again" data-start-tour><svg><use href="#i-help"/></svg>Пройти обучение заново — со стрелками и подсказками</button>
+    <button type="button" class="btn btn-accent btn-wide tour-again" data-start-tour><svg><use href="#i-help"/></svg>Потренироваться на учебном классе — с подсказками</button>
     <ol class="help-list">
       <li>Выберите раздел, четверть и класс или экзаменационную группу. Списки и прежние отметки уже внутри приложения.</li>
       <li>Над датой нажмите «Подтвердить» — у всех учеников появится «П».</li>
@@ -282,42 +342,20 @@
       <li>УП — уважительный пропуск, НП — неуважительный. оп — опоздал, вк — камера выключена, пвк — выключал камеру, У — ушёл, тел — с телефона, молчит — не отвечал.</li>
       <li>Нажмите на имя ученика, чтобы открыть его карточку: посещаемость по всем предметам и последние пропуски.</li>
       <li>Раздел «Работа с родителями» для кураторов: каждую неделю туда попадают ученики с низкой посещаемостью или частыми замечаниями. Отметьте, связались ли вы с родителями и о чём договорились.</li>
+      <li>Колокольчик вверху — уведомления: объявления администрации и напоминания, если урок не подтверждён. Красная цифра — сколько новых.</li>
       <li>Следите за индикатором «Сохранено». При потере связи изменения остаются в очереди и отправляются после восстановления.</li>
       <li>«Скачать Excel» выгружает исходную книгу с текущими отметками. Отчёты по статистике выгружаются в разделе «Статистика».</li>
     </ol>
   </form>
 </dialog>
 
-<!-- Управление -->
-<dialog id="admin-panel" class="sheet wide-sheet" aria-labelledby="admin-title">
-  <header class="sheet-head"><h3 id="admin-title">Управление журналом</h3><button type="button" class="icon-btn" id="admin-close" aria-label="Закрыть"><svg><use href="#i-close"/></svg></button></header>
-  <div class="segmented" role="group" aria-label="Разделы управления">
-    <button data-panel="roster" aria-pressed="true">Ученики</button><button data-panel="accounts" aria-pressed="false">Сотрудники</button><button data-panel="audit" aria-pressed="false">История</button><button data-panel="import" aria-pressed="false">Книга Excel</button>
-  </div>
-  <p id="admin-message" class="form-message" role="status" aria-live="polite"></p>
-  <section data-view="roster">
-    <label class="field">Класс или экзаменационная группа<select id="manage-group"></select></label>
-    <p class="muted small">Изменения применяются ко всем листам выбранного класса или группы за II–IV четверти. Отметки выбывшего ученика сохраняются в архиве.</p>
-    <form id="student-add" class="control-row"><label class="field">Фамилия и имя ученика<input name="name" placeholder="Например, Иванова Мария" maxlength="150" minlength="2" required></label><button class="btn btn-primary">Добавить</button></form>
-    <div class="control-row"><label class="field">Найти ученика<input id="roster-filter" type="search"></label><label class="field">Список<select id="roster-mode"><option value="active">Ученики класса</option><option value="archive">Архив</option></select></label></div>
-    <div id="manage-students" class="manage-list"></div>
-  </section>
-  <section data-view="accounts" hidden>
-    <p class="muted small">Одобрите заявку и назначьте роль. Закрытие доступа отключает работу с данными журнала.</p>
-    <form id="issue-invite" class="control-row"><label class="field">Пригласить сотрудника по почте<input name="email" type="email" required placeholder="name@example.ru"></label><button class="btn">Создать приглашение</button></form>
-    <div id="issued-invite" class="control-row" hidden><label class="field"><span id="invite-url-label">Передайте ссылку лично этому сотруднику</span><input id="invite-url" type="text" readonly></label><button type="button" id="invite-copy" class="btn">Скопировать</button></div>
-    <div id="manage-accounts" class="manage-list"></div>
-  </section>
-  <section data-view="audit" hidden>
-    <form id="history-filter" class="control-row">
-      <label class="field">Сотрудник<input id="actor-filter" type="search" placeholder="Почта или часть имени"></label>
-      <label class="field">Действие<select id="action-filter"><option value="">Все действия</option><option value="mark">Отметки</option><option value="add">Добавление ученика</option><option value="archive">Архивирование</option><option value="restore">Восстановление</option><option value="registration">Регистрация</option><option value="access">Изменение доступа</option><option value="invite">Приглашения</option><option value="legacy">До переноса</option></select></label>
-      <button class="btn">Показать</button>
-    </form>
-    <div id="manage-history" class="manage-list"></div>
-    <button type="button" id="history-next" class="btn" hidden>Показать ещё</button>
-  </section>
-  <section data-view="import" hidden><div id="import-panel"></div></section>
+
+
+<!-- Уведомления -->
+<dialog id="notif-dialog" class="sheet notif-sheet" aria-labelledby="notif-title">
+  <header class="sheet-head"><div><h3 id="notif-title">Уведомления</h3><p class="muted" id="notif-sub"></p></div><button type="button" class="icon-btn" id="notif-close" aria-label="Закрыть"><svg><use href="#i-close"/></svg></button></header>
+  <div id="notif-list" class="notif-list"></div>
+  <div class="sheet-actions"><button type="button" class="btn" id="notif-read-all">Отметить все прочитанными</button></div>
 </dialog>
 
 <div id="toast" role="status" aria-live="polite"></div>

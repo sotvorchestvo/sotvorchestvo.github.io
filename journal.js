@@ -39,7 +39,7 @@ function focusDay(sheet, index) {
 function selectJournal(resetWeek = true) {
   const items = availableSheets();
   const groups = groupsOf(items);
-  if (!groups.includes(app.group)) app.group = groups[0] || '';
+  if (!groups.includes(app.group)) app.group = staffGroups().map(k => k.split(' · ')[0]).find(g => groups.includes(g)) || groups[0] || '';
   const choices = items.filter(s => groupKey(s) === app.group);
   if (!choices.some(s => s.id === app.journal)) app.journal = choices[0]?.id || '';
   const s = currentSheet();
@@ -54,8 +54,11 @@ function selectJournal(resetWeek = true) {
 }
 
 function setView(view) {
+  if (view === 'admin' && staffRole !== 'admin') view = 'journal';
+  const entering = view === 'admin' && app.view !== 'admin';
   app.view = view;
   renderAll();
+  if (entering) showPanel(activePanel).catch(e => note(e.message));
   window.scrollTo({ top: 0 });
 }
 
@@ -74,8 +77,10 @@ function renderAll() {
   $('#journal-view').hidden = !loaded || app.view !== 'journal';
   $('#stats-view').hidden = !loaded || app.view !== 'stats';
   $('#curators-view').hidden = !loaded || app.view !== 'curators';
-  $('.topbar .groups').hidden = app.view === 'curators';
+  $('#admin-view').hidden = !loaded || app.view !== 'admin';
+  $('.topbar .groups').hidden = app.view === 'curators' || app.view === 'admin';
   if (!loaded) return;
+  if (app.view === 'admin') { $('#empty-state').hidden = true; $('#journal-view').hidden = true; return; }
   if (app.view === 'stats') { $('#empty-state').hidden = true; renderStats(); return; }
   if (app.view === 'curators') { $('#empty-state').hidden = true; renderCurators(); return; }
   renderJournal();
@@ -85,8 +90,10 @@ function renderGroups() {
   const box = $('#groups');
   if (!app.journals.length) { box.replaceChildren(); return; }
   const groups = groupsOf(availableSheets());
+  const mineKeys = staffGroups(), isMine = g => mineKeys.some(k => k === g || k.startsWith(g + ' · '));
+  const mine = new Set(groups.filter(isMine));
   box.innerHTML = (app.view === 'stats' ? `<button class="chip ${app.group === '' ? 'active' : ''}" data-group="">Все</button>` : '')
-    + groups.map(g => `<button class="chip ${g === app.group ? 'active' : ''}" data-group="${escapeHTML(g)}">${escapeHTML(g)}</button>`).join('');
+    + groups.map(g => `<button class="chip ${g === app.group ? 'active' : ''} ${mine.has(g) ? 'mine' : ''}" data-group="${escapeHTML(g)}" ${mine.has(g) ? 'title="Ваш класс"' : ''}>${mine.has(g) ? '<i class="mine-dot" aria-hidden="true"></i>' : ''}${escapeHTML(g)}</button>`).join('');
   box.querySelectorAll('button').forEach(button => {
     button.onclick = () => {
       app.group = button.dataset.group;
@@ -296,7 +303,7 @@ $$('[data-quarter]').forEach(button => button.addEventListener('click', () => {
   app.quarter = button.dataset.quarter; app.day = ''; app.journal = '';
   selectJournal();
 }));
-$$('[data-view-btn]').forEach(button => button.addEventListener('click', () => setView(button.dataset.viewBtn)));
+$$('[data-view-btn]').forEach(button => button.addEventListener('click', () => { $('#more-dialog').close(); setView(button.dataset.viewBtn); }));
 $('#prev-week').onclick = () => { app.week--; renderAll(); };
 $('#next-week').onclick = () => { app.week++; renderAll(); };
 $('#today-btn').onclick = () => {

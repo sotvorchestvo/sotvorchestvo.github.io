@@ -118,11 +118,10 @@ function weeklyTrend(sheets) {
 
 /** Прошедшие занятия, которые никто не подтвердил. */
 function unconfirmedLessons(sheets) {
-  const today = localToday(), list = [];
+  const today = localToday(), list = [], schedule = lessonWeekdays();
   for (const sheet of sheets) {
     if (sheet.kind === 'primarySubject') continue;
-    const missing = [];
-    sheet.dates.forEach((date, j) => { if (date < today && !lessonDone(sheet, j)) missing.push(j); });
+    const missing = expectedUnconfirmed(sheet, '0000-00-00', today, schedule);
     if (missing.length) list.push({ sheet, missing });
   }
   return list.sort((a, b) => b.missing.length - a.missing.length);

@@ -34,6 +34,7 @@ async function start() {
     sync.ready = true;
     selectJournal();
     persistQueue();
+    startNotifications();
     maybeStartTour();
     syncCuratorCases().then(() => { if (app.view === 'curators') renderCurators(); }).catch(error => console.warn('Кураторы:', error));
     flushChanges();

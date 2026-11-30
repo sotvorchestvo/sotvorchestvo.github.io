@@ -54,6 +54,7 @@ function markValue(sheet, student, j) {
 }
 
 function persistQueue() {
+  if (app.training) return;
   app.dirty = true;
   if (DEMO_MODE) { syncStatus(); return; }
   try {
@@ -83,6 +84,8 @@ function syncStatus(message, detail) {
 }
 
 function queueChange(key, value, deleted = false) {
+  // Учебный класс: правки живут только на экране и никуда не отправляются.
+  if (app.training) { if (deleted) delete app.patches[key]; else app.patches[key] = value; return; }
   sync.queue.push({ id: crypto.randomUUID(), key, value, deleted });
   if (deleted) delete app.patches[key]; else app.patches[key] = value;
   persistQueue();
@@ -131,7 +134,7 @@ async function flushChanges() {
 }
 
 async function pollChanges() {
-  if (sync.polling || !sync.ready) return;
+  if (sync.polling || !sync.ready || app.training) return;
   sync.polling = true;
   try {
     const [result, rosterChanged] = await Promise.all([
@@ -145,7 +148,7 @@ async function pollChanges() {
     }
     sync.revision = result.revision;
     if (result.events.length || rosterChanged) renderAll();
-    if (rosterChanged && adminEl('admin-panel').open && activePanel === 'roster') loadRosterPanel().catch(e => note(e.message));
+    if (rosterChanged && app.view === 'admin' && activePanel === 'roster') loadRosterPanel().catch(e => note(e.message));
     if (!sync.queue.length) syncStatus();
   } catch {
     if (!sync.queue.length) syncStatus('Соединение прервано');

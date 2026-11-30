@@ -6,7 +6,7 @@ const actionNames = {
   registration: 'Регистрация', access: 'Изменение доступа', mark: 'Отметка', legacy: 'До переноса',
   invite: 'Приглашение', add: 'Добавление ученика', archive: 'Архивирование', restore: 'Восстановление',
 };
-let activePanel = 'roster', studentsForGroup = [], historyCursor = null, viewTicket = 0;
+let activePanel = 'summary', studentsForGroup = [], historyCursor = null, viewTicket = 0;
 const rosterState = { version: -1, rows: [], originals: new Map(), ticket: 0 };
 
 /** Применяет изменения состава классов (добавленные и архивные ученики) к листам журнала. */
@@ -108,36 +108,6 @@ async function editRoster(group, name, task) {
   note('Обновлено листов: ' + affected + '.');
 }
 
-async function loadAccounts() {
-  const ticket = ++viewTicket, profiles = await callJournal('masters_account_list');
-  if (ticket !== viewTicket) return;
-  const list = adminEl('manage-accounts');
-  list.replaceChildren();
-  const roleName = r => (r === 'admin' ? 'Администратор' : 'Пользователь');
-  for (const profile of profiles) {
-    const status = { pending: 'Ожидает решения', active: 'Доступ открыт', blocked: 'Доступ закрыт' }[profile.status];
-    const row = line(profile.email, status + ' · ' + (profile.status === 'pending' ? 'Запрос: ' + roleName(profile.requested_role) : roleName(profile.role)));
-    if (profile.user_id !== staffId) {
-      const controls = element('div', undefined, 'manage-actions'), role = element('select');
-      role.setAttribute('aria-label', 'Роль для ' + profile.email);
-      role.add(new Option('Пользователь', 'user'));
-      role.add(new Option('Администратор', 'admin'));
-      role.value = profile.status === 'pending' ? profile.requested_role : profile.role;
-      const update = async status => {
-        if ((status === 'blocked' || role.value === 'admin') && !window.confirm(profile.email + ' · ' + (status === 'blocked' ? 'закрыть доступ' : 'предоставить права администратора') + '?')) return;
-        await callJournal('masters_account_edit', { target_user: profile.user_id, new_status: status, new_role: role.value });
-        await loadAccounts();
-        note('Доступ обновлён.');
-      };
-      controls.append(role, actionButton(profile.status === 'active' ? 'Сохранить роль' : 'Открыть доступ', () => update('active'), 'btn btn-primary'));
-      if (profile.status !== 'blocked') controls.append(actionButton('Закрыть доступ', () => update('blocked')));
-      if (INVITES_ENABLED && profile.status !== 'pending') controls.append(actionButton('Ссылка для смены пароля', () => issueLink(profile.email, 'recovery')));
-      row.append(controls);
-    }
-    list.append(row);
-  }
-}
-
 async function loadHistory(append = false) {
   const ticket = ++viewTicket, list = adminEl('manage-history');
   const entries = await callJournal('masters_audit_page', {
@@ -157,22 +127,23 @@ async function loadHistory(append = false) {
   adminEl('history-next').hidden = entries.length < 50;
 }
 
+/** Вкладка панели управления. */
 async function showPanel(name) {
   activePanel = name; note('');
-  $$('#admin-panel [data-view]').forEach(el => { el.hidden = el.dataset.view !== name; });
+  $$('#admin-view [data-view]').forEach(el => { el.hidden = el.dataset.view !== name; });
   $$('[data-panel]').forEach(el => el.setAttribute('aria-pressed', String(el.dataset.panel === name)));
-  if (name === 'roster') await loadRosterPanel();
+  if (name === 'summary') await renderSummary();
+  else if (name === 'roster') await loadRosterPanel();
   else if (name === 'accounts') await loadAccounts();
+  else if (name === 'settings') renderSettings();
   else if (name === 'import') { const box = adminEl('import-panel'); box.innerHTML = importPanelHTML(false); bindImportForm(box); }
   else await loadHistory();
 }
-
-$$('[data-open-manage]').forEach(b => b.addEventListener('click', () => {
-  adminEl('more-dialog').close();
-  adminEl('admin-panel').showModal();
-  showPanel(activePanel).catch(e => note(e.message));
-}));
-adminEl('admin-close').onclick = () => adminEl('admin-panel').close();
+/** Открыть панель управления на нужной вкладке. */
+function openAdmin(panel = activePanel) {
+  activePanel = panel;
+  if (app.view !== 'admin') setView('admin'); else showPanel(panel).catch(e => note(e.message));
+}
 $$('[data-panel]').forEach(b => { b.onclick = () => showPanel(b.dataset.panel).catch(e => note(e.message)); });
 adminEl('manage-group').onchange = () => loadRosterPanel().catch(e => note(e.message));
 adminEl('roster-filter').oninput = adminEl('roster-mode').onchange = renderStudents;
@@ -221,4 +192,3 @@ adminEl('invite-copy').onclick = () => perform(adminEl('invite-copy'), async () 
   try { await navigator.clipboard.writeText(input.value); note('Ссылка скопирована.'); } catch { note('Ссылка выделена. Скопируйте её вручную.'); }
 });
 if (!INVITES_ENABLED && !DEMO_MODE) adminEl('issue-invite').hidden = true;
-adminEl('admin-panel').addEventListener('close', () => { adminEl('invite-url').value = ''; adminEl('issued-invite').hidden = true; });

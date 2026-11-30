@@ -13,6 +13,9 @@ const journalCloud = DEMO_MODE ? null : supabase.createClient(
 );
 let staffId = null;
 let staffRole = null;
+/** Профиль из masters_session_info: имя, закреплённые классы, настройки журнала. */
+let staffProfile = {};
+const ROLE_NAMES = { admin: 'Администратор', curator: 'Куратор', user: 'Учитель' };
 
 async function callJournal(procedure, args = {}) {
   if (DEMO_MODE) return demoBackend.call(procedure, args);
@@ -43,7 +46,7 @@ function authTab(register) {
   authEl('load-title').textContent = register ? 'Регистрация сотрудника' : 'Вход в журнал Мастеров';
   authEl('load-description').textContent = register
     ? 'Подтвердите почту, затем войдите, чтобы отправить заявку администратору.'
-    : 'Введите рабочую почту и пароль сотрудника.';
+    : 'Введите электронную почту и пароль.';
   authEl('auth-message').textContent = '';
 }
 authEl('tab-login').onclick = () => authTab(false);
@@ -101,11 +104,14 @@ function showRole(role, label) {
   $$('[data-admin-only]').forEach(el => { el.hidden = role !== 'admin'; });
   authEl('staff-role').textContent = label;
 }
+const staffGroups = () => staffProfile.groups || [];
 
 /** Открывает сессию сотрудника. Возвращает true, если журнал можно загружать. */
 async function openStaffSession() {
   if (DEMO_MODE) {
     staffId = 'demo';
+    staffProfile = await callJournal('masters_session_info');
+    applySettings(staffProfile.settings);
     showRole('admin', '');
     $$('[data-exit]').forEach(el => { el.hidden = false; el.setAttribute('aria-label', 'Выйти из демо'); });
     document.body.classList.add('is-demo');
@@ -146,7 +152,10 @@ async function openStaffSession() {
     }
     return false;
   }
-  showRole(profile.role, profile.role === 'admin' ? 'Администратор' : 'Пользователь');
+  staffProfile = profile;
+  applySettings(profile.settings);
+  showRole(profile.role, [profile.full_name, ROLE_NAMES[profile.role] || ''].filter(Boolean).join(' · '));
+  callJournal('staff_touch').catch(() => {}); // отметка «последний вход» (до обновления базы функции может не быть)
   return true;
 }
 
@@ -180,7 +189,7 @@ for (const mode of ['login', 'register']) {
         ? await journalCloud.auth.signInWithPassword({ email, password })
         : await journalCloud.auth.signUp({
           email, password,
-          options: { data: { requested_role: fields.role.value }, emailRedirectTo: location.origin + location.pathname },
+          options: { data: { requested_role: fields.role.value, full_name: fields.full_name.value.trim() }, emailRedirectTo: location.origin + location.pathname },
         });
       if (result.error) throw result.error;
       if (result.data.session) { location.reload(); return; }

@@ -151,6 +151,22 @@ const demoBackend = DEMO_MODE ? (() => {
   function sheetsOfGroup(group) { return journals.filter(sheet => groupName(sheet) === group); }
 
   const curatorCases = [];
+  const ago = h => new Date(Date.now() - h * 36e5).toISOString();
+  let demoSettings = {};
+  const staff = [
+    { user_id: 'demo', email: 'demo@sotvorchestvo.example', full_name: 'Демо Администратор', status: 'active', role: 'admin', requested_role: 'admin', last_seen_at: ago(0), groups: [] },
+    { user_id: 'u2', email: 'teacher@sotvorchestvo.example', full_name: 'Ковалёва Ирина Сергеевна', status: 'active', role: 'curator', requested_role: 'curator', last_seen_at: ago(3), groups: [] },
+    { user_id: 'u4', email: 'math@sotvorchestvo.example', full_name: 'Орлов Дмитрий Андреевич', status: 'active', role: 'user', requested_role: 'user', last_seen_at: ago(24 * 12), groups: [] },
+    { user_id: 'u3', email: 'new.master@sotvorchestvo.example', full_name: 'Лебедева Ольга Викторовна', status: 'pending', role: 'user', requested_role: 'user', last_seen_at: null, groups: [] },
+  ];
+  // Закрепим за демо-учителями первые классы журнала.
+  const firstGroups = [...new Set(journals.filter(j => j.kind === 'class').map(j => j.cls))].sort();
+  staff[1].groups = firstGroups.slice(0, 2);
+  staff[2].groups = firstGroups.slice(2, 3);
+  const notes = [
+    { id: 1, kind: 'announce', title: 'Добро пожаловать в демо', body: 'Здесь появляются объявления администрации, заявки на доступ и напоминания.', link: '', created_at: ago(30), read_at: ago(29) },
+    { id: 2, kind: 'request', title: 'Новая заявка на доступ', body: 'Лебедева Ольга Викторовна', link: 'admin-staff', created_at: ago(2), read_at: null },
+  ];
   const demoNotes = [
     ['Звонок', 'Мама в курсе, ребёнок болел. Справку принесут в понедельник.'],
     ['Сообщение', 'Написали в мессенджер, отец обещал проследить за подключением к урокам.'],
@@ -179,7 +195,18 @@ const demoBackend = DEMO_MODE ? (() => {
       Object.assign(row, { status, contact_method, note, updated_at: new Date().toISOString(), updated_by: 'demo@sotvorchestvo.example' });
       return { ...row };
     },
-    masters_session_info: () => ({ status: 'active', role: 'admin' }),
+    masters_session_info: () => ({ status: 'active', role: 'admin', full_name: 'Демо Администратор', email: 'demo@sotvorchestvo.example',
+      groups: (staff.find(p => p.user_id === 'demo') || {}).groups || [], settings: { ...demoSettings } }),
+    staff_touch: () => null,
+    journal_settings_save: ({ p_settings }) => { demoSettings = { ...p_settings }; return demoSettings; },
+    teacher_groups_set: ({ target_user, p_groups }) => { staff.find(p => p.user_id === target_user).groups = [...p_groups]; return true; },
+    masters_account_rename: ({ target_user, p_name }) => { staff.find(p => p.user_id === target_user).full_name = p_name; return true; },
+    notifications_list: () => notes.slice().reverse().map(n => ({ ...n })),
+    notifications_read: ({ p_ids }) => { for (const n of notes) if (!p_ids || p_ids.includes(n.id)) n.read_at = n.read_at || new Date().toISOString(); return 1; },
+    notifications_announce: ({ p_title, p_body }) => {
+      notes.push({ id: notes.length + 1, kind: 'announce', title: p_title, body: p_body || '', link: '', created_at: new Date().toISOString(), read_at: null });
+      return staff.filter(p => p.status === 'active').length;
+    },
     attendance_state: () => ({ patches: { ...patches }, fingerprint: 'demo-1', importInfo: null, revision }),
     attendance_save: ({ operations }) => {
       for (const op of operations) {
@@ -220,12 +247,13 @@ const demoBackend = DEMO_MODE ? (() => {
       roster.version++;
       return sheets.length;
     },
-    masters_account_list: () => ([
-      { user_id: 'demo', email: 'demo@sotvorchestvo.example', status: 'active', role: 'admin', requested_role: 'admin' },
-      { user_id: 'u2', email: 'teacher@sotvorchestvo.example', status: 'active', role: 'user', requested_role: 'user' },
-      { user_id: 'u3', email: 'new.master@sotvorchestvo.example', status: 'pending', role: 'user', requested_role: 'user' },
-    ]),
-    masters_account_edit: () => true,
+    masters_account_list: () => staff.map(p => ({ ...p, groups: [...p.groups] })),
+    masters_account_edit: ({ target_user, new_status, new_role }) => {
+      const p = staff.find(x => x.user_id === target_user);
+      if (p.status !== 'active' && new_status === 'active') notes.push({ id: notes.length + 1, kind: 'access', title: 'Доступ открыт: ' + (p.full_name || p.email), body: '', link: 'admin-staff', created_at: new Date().toISOString(), read_at: null });
+      Object.assign(p, { status: new_status, role: new_role });
+      return true;
+    },
     masters_audit_page: () => ([
       { id: 3, action: 'mark', occurred_at: new Date().toISOString(), actor: 'demo@sotvorchestvo.example', detail: 'Демо: изменения в этом режиме не сохраняются.' },
       { id: 2, action: 'add', occurred_at: new Date(Date.now() - 864e5).toISOString(), actor: 'demo@sotvorchestvo.example', detail: 'Добавлен ученик в 3А' },
