@@ -92,17 +92,24 @@ function lessonBacklog(days = 14) {
 }
 /** Все классы и группы журнала по разделам — для назначения учителям. */
 function allGroups() {
-  const result = { primary: new Set(), class: new Set(), exam: new Set() };
-  for (const sheet of app.journals) if (result[sheet.kind] && !sheet.training) result[sheet.kind].add(assignKey(sheet));
+  const result = { subject: new Set(), primary: new Set(), class: new Set(), exam: new Set() };
+  for (const sheet of app.journals) {
+    if (!result[sheet.kind] || sheet.training) continue;
+    result[sheet.kind].add(assignKey(sheet));
+    if (sheet.kind === 'class') result.subject.add(SUBJECT_PREFIX + sheet.subject);
+  }
   return Object.fromEntries(Object.entries(result).map(([k, v]) => [k, [...v].sort(sortRu)]));
 }
 function openGroup(key) {
   const sheet = app.journals.find(s => s.kind !== 'primarySubject' && assignKey(s) === key && s.quarter === app.quarter)
     || app.journals.find(s => s.kind !== 'primarySubject' && assignKey(s) === key);
   if (!sheet) { setView('journal'); return; }
-  Object.assign(app, { kind: sheet.kind, quarter: sheet.quarter, group: groupKey(sheet), journal: sheet.id, view: 'journal' });
-  const unconfirmed = lessonBacklog(31).find(g => g.group === key)?.missing.find(m => m.sheet.quarter === sheet.quarter);
+  Object.assign(app, { kind: sheet.kind, quarter: sheet.quarter, group: groupKey(sheet), journal: sheet.id, view: 'journal', allClasses: true });
+  const subjects = new Set(mySubjects());
+  const missing = (lessonBacklog(31).find(g => g.group === key)?.missing || []).filter(m => m.sheet.quarter === sheet.quarter);
+  const unconfirmed = missing.find(m => subjects.has(m.sheet.subject)) || missing[0];
   if (unconfirmed) { app.journal = unconfirmed.sheet.id; app.day = unconfirmed.date; }
+  app.allClasses = !subjects.has(sheetById(app.journal).subject) && !staffGroups().includes(groupKey(sheet));
   selectJournal(true);
   window.scrollTo({ top: 0 });
 }
@@ -130,8 +137,10 @@ function updateAdminBadge() {
   const n = staffState.list.filter(p => p.status === 'pending').length;
   $$('[data-admin-badge]').forEach(el => { el.textContent = String(n); el.hidden = !n; });
 }
-function teachersOf(group) {
-  return staffState.list.filter(p => p.status === 'active' && (p.groups || []).includes(group));
+/** Кто ведёт класс: закреплённые за классом и учителя-предметники (subjects — предметы этого класса). */
+function teachersOf(group, subjects = []) {
+  const keys = new Set([group, ...subjects.map(x => SUBJECT_PREFIX + x)]);
+  return staffState.list.filter(p => p.status === 'active' && (p.groups || []).some(k => keys.has(k)));
 }
 
 async function loadAccounts() {
@@ -182,6 +191,7 @@ function staffCard(p) {
       ${p.status !== 'blocked' ? '<button type="button" class="btn" data-staff="block">Закрыть доступ</button>' : ''}
       ${INVITES_ENABLED && p.status !== 'pending' ? '<button type="button" class="btn" data-staff="reset">Ссылка для смены пароля</button>' : ''}`}
       <button type="button" class="text-btn" data-staff="rename">Изменить имя</button>
+      ${self ? '' : '<button type="button" class="text-btn danger" data-staff="delete">Удалить</button>'}
     </div>
   </article>`;
 }
@@ -191,7 +201,8 @@ function groupEditor(selected) {
   const stale = selected.filter(g => !Object.values(all).some(list => list.includes(g)));
   const block = (title, list) => (list.length ? `<fieldset><legend>${title}</legend>${list.map(g => `<label class="check"><input type="checkbox" value="${escapeHTML(g)}" ${chosen.has(g) ? 'checked' : ''}><span>${escapeHTML(g)}</span></label>`).join('')}</fieldset>` : '');
   return `<div class="group-editor">
-    <p class="muted small">Отметьте классы и группы, которые ведёт сотрудник. Его классы будут первыми в журнале, а напоминания о незаполненных уроках придут именно ему.</p>
+    <p class="muted small">Учителю-предметнику отметьте его предмет: в журнале у него сразу откроется этот предмет, и он будет выбирать только класс. Классному руководителю или учителю начальной школы — его классы. Напоминания о незаполненных уроках придут именно ему.</p>
+    ${block('Предметы — во всех классах 5–11 (для учителей-предметников)', all.subject)}
     ${block(SECTION_OF.primary, all.primary)}${block(SECTION_OF.class, all.class)}${block(SECTION_OF.exam, all.exam)}${block('Прежние', stale)}
     <div class="sheet-actions"><button type="button" class="btn" data-staff="groups">Отмена</button><button type="button" class="btn btn-primary" data-staff="save-groups">Сохранить классы</button></div>
   </div>`;
@@ -219,6 +230,14 @@ async function staffAction(button) {
     return;
   }
   if (action === 'reset') { await issueLink(p.email, 'recovery'); return; }
+  if (action === 'delete') {
+    if (!window.confirm('Удалить сотрудника «' + personLabel(p) + '»?\n\nУчётная запись будет удалена, войти он больше не сможет. Отметки, которые он поставил, и история сохранятся. Вернуть сотрудника можно, создав для него новое приглашение.')) return;
+    if (DEMO_MODE) staffState.list = staffState.list.filter(x => x.user_id !== id);
+    else await staffFunction({ type: 'delete', user_id: id });
+    if (!DEMO_MODE) await loadAccounts(); else renderAccounts();
+    note('Сотрудник удалён: ' + personLabel(p) + '.');
+    return;
+  }
   const status = action === 'block' ? 'blocked' : 'active';
   if ((status === 'blocked' || (role === 'admin' && p.role !== 'admin')) && !window.confirm(personLabel(p) + ' · ' + (status === 'blocked' ? 'закрыть доступ к журналу' : 'дать права администратора') + '?')) return;
   await callJournal('masters_account_edit', { target_user: id, new_status: status, new_role: role });
@@ -280,7 +299,7 @@ async function renderSummary() {
         ${lagging.length ? `<div class="table-scroll"><table class="admin-table">
           <thead><tr><th>Класс или группа</th><th>Кто ведёт</th><th>Не подтверждено</th><th>Последний подтверждённый урок</th><th></th></tr></thead>
           <tbody>${lagging.slice(0, 15).map(g => {
-            const who = teachersOf(g.group);
+            const who = teachersOf(g.group, [...new Set(g.missing.map(m => m.sheet.subject).concat(g.silent))]);
             return `<tr><td><strong>${escapeHTML(g.group)}</strong><small class="muted">${SECTION_OF[g.kind] || ''}</small></td>
               <td>${who.length ? who.map(p => escapeHTML(personLabel(p))).join(', ') : '<button type="button" class="text-btn" data-go="accounts">не назначен — назначить</button>'}</td>
               <td>${g.missing.length ? `<span class="pill bad">${g.missing.length} ${plural(g.missing.length, 'урок', 'урока', 'уроков')}</span><small class="muted">${[...new Set(g.missing.map(m => m.sheet.subject))].sort(sortRu).slice(0, 3).map(escapeHTML).join(', ')}${new Set(g.missing.map(m => m.sheet.subject)).size > 3 ? '…' : ''}</small>` : ''}
@@ -444,9 +463,11 @@ const seenKey = () => 'masters-reminder-seen:' + staffId;
 /** Напоминания, которые журнал считает сам: незаполненные уроки в классах сотрудника. */
 function refreshReminders() {
   notif.local = [];
-  const mine = new Set(staffGroups());
+  const mine = new Set(staffGroups()), subjects = new Set(mySubjects());
   if (journalSettings.reminders.enabled && mine.size && app.journals.length) {
-    const groups = lessonBacklog(journalSettings.reminders.days).filter(g => mine.has(g.group) && g.missing.length);
+    const groups = lessonBacklog(journalSettings.reminders.days)
+      .map(g => ({ ...g, missing: mine.has(g.group) ? g.missing : g.missing.filter(m => m.sheet.kind === 'class' && subjects.has(m.sheet.subject)) }))
+      .filter(g => g.missing.length);
     const total = groups.reduce((n, g) => n + g.missing.length, 0);
     if (total) {
       const id = 'backlog:' + localToday() + ':' + total;

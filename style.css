@@ -732,3 +732,7 @@ body.training-on .main::before { content: 'Учебный класс · трен
 .tour-card.praised #tour-text { display: none; }
 .admin-table .silent { display: block; margin-top: 4px; font-size: 12px; color: var(--eyebrow); }
 .settings-row { align-items: end; }
+.text-btn.danger { color: var(--absent); } .text-btn.danger:hover { background: var(--absent-bg); }
+.chip.ghost { border-style: dashed; color: var(--accent-text); }
+.section-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.section-chips .count { margin-left: 6px; font-weight: 500; opacity: .75; }

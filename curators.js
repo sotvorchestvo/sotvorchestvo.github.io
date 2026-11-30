@@ -19,6 +19,8 @@ const CASE_STATUSES = [
 const CONTACT_METHODS = ['Звонок', 'Сообщение', 'Встреча', 'Письмо'];
 const curators = { cases: [], ready: false, serverMissing: false, week: '', status: 'open', group: '', open: null };
 
+const CURATOR_SECTIONS = { primary: 'Начальная школа (1–4)', class: 'Классы 5–11', exam: '9 и 11 классы · ОГЭ и ЕГЭ' };
+const curatorGroupLabel = (kind, g) => (kind === 'exam' ? (g === 'ОГЭ' ? '9 класс · ОГЭ' : g === 'ЕГЭ' ? '11 класс · ЕГЭ' : g) : g + ' класс');
 const statusLabel = code => (CASE_STATUSES.find(([c]) => c === code) || [, code])[1];
 const caseKey = c => [c.week_start, c.kind, c.group_name, c.student_name].join('|');
 
@@ -108,8 +110,15 @@ function renderCurators() {
   const weeks = [...new Set(curators.cases.map(c => c.week_start))].sort().reverse();
   if (!weeks.includes(curators.week)) curators.week = weeks[0] || '';
   const inWeek = curators.cases.filter(c => c.week_start === curators.week);
-  const groups = [...new Set(inWeek.map(c => c.group_name))].sort(sortRu);
-  if (!groups.includes(curators.group)) curators.group = '';
+  // Все классы и группы журнала по разделам — даже те, где на этой неделе никого нет.
+  const sections = ['primary', 'class', 'exam'].map(kind => ({
+    kind, title: CURATOR_SECTIONS[kind],
+    groups: [...new Set(app.journals.filter(s => s.kind === kind).map(groupKey).concat(inWeek.filter(c => c.kind === kind).map(c => c.group_name)))].sort(sortRu),
+  }));
+  const known = sections.flatMap(x => x.groups.map(g => x.kind + ':' + g)).concat(sections.map(x => 'sec:' + x.kind));
+  if (!known.includes(curators.group)) curators.group = '';
+  const inGroup = c => !curators.group || (curators.group.startsWith('sec:') ? c.kind === curators.group.slice(4) : c.kind + ':' + c.group_name === curators.group);
+  const perSection = Object.fromEntries(sections.map(x => [x.kind, inWeek.filter(c => c.kind === x.kind && c.status !== 'resolved').length]));
   const filters = [
     ['open', 'В работе', c => c.status !== 'resolved'],
     ['new', 'Новые', c => c.status === 'new'],
@@ -117,7 +126,7 @@ function renderCurators() {
     ['all', 'Все', () => true],
   ];
   const test = filters.find(([k]) => k === curators.status)[2];
-  const list = inWeek.filter(c => test(c) && (!curators.group || c.group_name === curators.group))
+  const list = inWeek.filter(c => test(c) && inGroup(c))
     .sort((a, b) => (a.status === 'new' ? 0 : 1) - (b.status === 'new' ? 0 : 1) || sortRu(a.group_name, b.group_name) || byName(a.student_name, b.student_name));
   const weekIndex = weeks.indexOf(curators.week);
   const weekEnd = curators.week ? (() => { const d = isoDate(curators.week); d.setUTCDate(d.getUTCDate() + 4); return d.toISOString().slice(0, 10); })() : '';
@@ -138,9 +147,12 @@ function renderCurators() {
     ${curators.serverMissing ? `<div class="notice"><svg><use href="#i-alert"/></svg><div><strong>Список рассчитан, но пока не сохраняется.</strong><span>Чтобы отметки кураторов сохранялись и были видны всем, администратору нужно один раз выполнить файл <b>supabase/schema.sql</b> в Supabase.</span></div></div>` : ''}
     <div class="filter-row">
       <div class="segmented" role="group" aria-label="Статус">${filters.map(([k, label]) => `<button data-cstatus="${k}" aria-pressed="${curators.status === k}">${label} <span class="count">${counts[k]}</span></button>`).join('')}</div>
-      <label class="field inline">Класс<select id="curator-group"><option value="">Все классы и группы</option>${groups.map(g => `<option ${g === curators.group ? 'selected' : ''}>${escapeHTML(g)}</option>`).join('')}</select></label>
+      <label class="field inline">Класс<select id="curator-group"><option value="">Вся школа</option>${sections.map(x => `<optgroup label="${escapeHTML(x.title)}">
+        <option value="sec:${x.kind}" ${curators.group === 'sec:' + x.kind ? 'selected' : ''}>${escapeHTML(x.title)} — все (${perSection[x.kind]} в работе)</option>
+        ${x.groups.map(g => `<option value="${escapeHTML(x.kind + ':' + g)}" ${x.kind + ':' + g === curators.group ? 'selected' : ''}>${escapeHTML(curatorGroupLabel(x.kind, g))}</option>`).join('')}</optgroup>`).join('')}</select></label>
     </div>
-    <div class="case-list">${list.length ? list.map(caseCard).join('') : `<div class="card empty-card"><svg><use href="#i-check"/></svg><p>${inWeek.length ? 'По этому фильтру никого нет.' : 'На этой неделе никто не попал в список. Отлично!'}</p></div>`}</div>`;
+    <div class="section-chips">${sections.map(x => `<button class="chip ${curators.group === 'sec:' + x.kind ? 'active' : ''}" data-csection="${x.kind}">${escapeHTML(x.title)} <span class="count">${perSection[x.kind]}</span></button>`).join('')}</div>
+    <div class="case-list">${list.length ? list.map(caseCard).join('') : `<div class="card empty-card"><svg><use href="#i-check"/></svg><p>${curators.group ? 'Здесь на этой неделе никого. Либо посещаемость в порядке, либо в журнале этого класса ещё мало отметок — список строится только по заполненным урокам.' : inWeek.length ? 'По этому фильтру никого нет.' : 'На этой неделе никто не попал в список. Отлично!'}</p></div>`}</div>`;
 }
 
 function caseCard(c) {
@@ -150,7 +162,7 @@ function caseCard(c) {
   return `<article class="card case-card status-${escapeHTML(c.status)}">
     <div class="case-main">
       <button class="student-btn" data-case-student="${escapeHTML(c.id)}"><span class="avatar warn">${escapeHTML(initials(c.student_name))}</span>
-        <span><span class="name">${escapeHTML(displayName(c.student_name))}</span><small class="muted">${escapeHTML(c.kind === 'exam' ? c.group_name : c.group_name + ' класс')} · ${escapeHTML(kindName)}</small></span></button>
+        <span><span class="name">${escapeHTML(displayName(c.student_name))}</span><small class="muted">${escapeHTML(curatorGroupLabel(c.kind, c.group_name))} · ${escapeHTML(kindName)}</small></span></button>
       <span class="status-pill ${escapeHTML(c.status)}">${escapeHTML(statusLabel(c.status))}</span>
     </div>
     <p class="case-reason"><svg><use href="#i-alert"/></svg>${escapeHTML(c.reason)}</p>
@@ -198,6 +210,7 @@ $('#curators-view').addEventListener('click', event => {
     const weeks = [...new Set(curators.cases.map(c => c.week_start))].sort().reverse();
     curators.week = weeks[Number(b.dataset.cweek)] || curators.week; curators.open = null; renderCurators();
   } else if (b.dataset.cstatus) { curators.status = b.dataset.cstatus; renderCurators(); }
+  else if (b.dataset.csection) { curators.group = curators.group === 'sec:' + b.dataset.csection ? '' : 'sec:' + b.dataset.csection; renderCurators(); }
   else if (b.dataset.caseOpen) { curators.open = b.dataset.caseOpen; renderCurators(); }
   else if (b.hasAttribute('data-case-close')) { curators.open = null; renderCurators(); }
   else if (b.dataset.setStatus) {

@@ -156,14 +156,18 @@ adminEl('history-filter').onsubmit = event => { event.preventDefault(); loadHist
 adminEl('history-next').onclick = event => perform(event.currentTarget, () => loadHistory(true));
 
 /** Ссылка-приглашение или ссылка для смены пароля (без писем: передаётся лично). */
-async function issueLink(email, type) {
-  if (DEMO_MODE) throw new Error('В демо-режиме ссылки не создаются.');
-  const { data, error } = await journalCloud.functions.invoke('masters-invite', { body: { email, type } });
+async function staffFunction(body) {
+  const { data, error } = await journalCloud.functions.invoke('masters-invite', { body });
   if (error) {
     let detail;
     try { detail = (await error.context.json()).error; } catch {}
-    throw new Error(detail || 'Не удалось создать ссылку. Попробуйте снова.');
+    throw new Error(detail || 'Не удалось выполнить действие. Попробуйте снова.');
   }
+  return data;
+}
+async function issueLink(email, type) {
+  if (DEMO_MODE) throw new Error('В демо-режиме ссылки не создаются.');
+  const data = await staffFunction({ email, type });
   adminEl('invite-url').value = data.link;
   adminEl('invite-url-label').textContent = (type === 'invite' ? 'Приглашение для ' : 'Смена пароля для ') + email + ' — передайте ссылку лично';
   adminEl('issued-invite').hidden = false;

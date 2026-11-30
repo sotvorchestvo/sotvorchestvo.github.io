@@ -13,6 +13,20 @@ function availableSheets(kind = app.kind, quarter = app.quarter) {
   return app.journals.filter(s => (s.kind === kind || (kind === 'primary' && s.kind === 'primarySubject')) && s.quarter === quarter);
 }
 const groupKey = sheet => (sheet.kind === 'exam' ? sheet.exam : sheet.cls);
+
+/* Учитель-предметник: закреплён предмет («Предмет · География») — в классах 5–11
+   журнал сразу показывает только его предмет, а он выбирает класс. */
+const SUBJECT_PREFIX = 'Предмет · ';
+const mySubjects = () => staffGroups().filter(k => k.startsWith(SUBJECT_PREFIX)).map(k => k.slice(SUBJECT_PREFIX.length));
+const subjectFocus = () => app.kind === 'class' && !app.allClasses && !app.training && mySubjects().length > 0;
+/** Листы, которые видит учитель в журнале (с учётом его предметов). */
+function journalSheets() {
+  const items = availableSheets();
+  if (!subjectFocus()) return items;
+  const subjects = new Set(mySubjects()), mine = new Set(staffGroups());
+  const focused = items.filter(s => subjects.has(s.subject) || mine.has(groupKey(s)));
+  return focused.length ? focused : items;
+}
 const sortRu = (a, b) => a.localeCompare(b, 'ru', { numeric: true });
 const groupsOf = sheets => [...new Set(sheets.map(groupKey))].sort(sortRu);
 
@@ -37,7 +51,7 @@ function focusDay(sheet, index) {
 }
 
 function selectJournal(resetWeek = true) {
-  const items = availableSheets();
+  const items = journalSheets();
   const groups = groupsOf(items);
   if (!groups.includes(app.group)) app.group = staffGroups().map(k => k.split(' · ')[0]).find(g => groups.includes(g)) || groups[0] || '';
   const choices = items.filter(s => groupKey(s) === app.group);
@@ -89,12 +103,16 @@ function renderAll() {
 function renderGroups() {
   const box = $('#groups');
   if (!app.journals.length) { box.replaceChildren(); return; }
-  const groups = groupsOf(availableSheets());
+  const groups = groupsOf(app.view === 'journal' ? journalSheets() : availableSheets());
   const mineKeys = staffGroups(), isMine = g => mineKeys.some(k => k === g || k.startsWith(g + ' · '));
   const mine = new Set(groups.filter(isMine));
   box.innerHTML = (app.view === 'stats' ? `<button class="chip ${app.group === '' ? 'active' : ''}" data-group="">Все</button>` : '')
-    + groups.map(g => `<button class="chip ${g === app.group ? 'active' : ''} ${mine.has(g) ? 'mine' : ''}" data-group="${escapeHTML(g)}" ${mine.has(g) ? 'title="Ваш класс"' : ''}>${mine.has(g) ? '<i class="mine-dot" aria-hidden="true"></i>' : ''}${escapeHTML(g)}</button>`).join('');
-  box.querySelectorAll('button').forEach(button => {
+    + groups.map(g => `<button class="chip ${g === app.group ? 'active' : ''} ${mine.has(g) ? 'mine' : ''}" data-group="${escapeHTML(g)}" ${mine.has(g) ? 'title="Ваш класс"' : ''}>${mine.has(g) ? '<i class="mine-dot" aria-hidden="true"></i>' : ''}${escapeHTML(g)}</button>`).join('')
+    + (app.view === 'journal' && app.kind === 'class' && mySubjects().length && !app.training
+      ? `<button class="chip ghost" data-all-classes>${subjectFocus() ? 'Все классы и предметы' : 'Только мой предмет'}</button>` : '');
+  const toggle = box.querySelector('[data-all-classes]');
+  if (toggle) toggle.onclick = () => { app.allClasses = !app.allClasses; app.journal = ''; selectJournal(); };
+  box.querySelectorAll('button[data-group]').forEach(button => {
     button.onclick = () => {
       app.group = button.dataset.group;
       app.journal = '';
@@ -105,7 +123,7 @@ function renderGroups() {
 }
 
 function renderJournal() {
-  const items = availableSheets(), picked = currentSheet();
+  const items = journalSheets(), picked = currentSheet();
   if (items.length && (!picked || !items.includes(picked) || groupKey(picked) !== app.group)) { selectJournal(); return; }
   const s = currentSheet();
   $('#empty-state').hidden = !!s;
@@ -113,9 +131,9 @@ function renderJournal() {
   if (!s) return;
   const [section, description] = SECTION_TITLES[app.kind];
 
-  $('#page-eyebrow').textContent = section + ' · ' + app.quarter + ' четверть';
+  $('#page-eyebrow').textContent = section + ' · ' + app.quarter + ' четверть' + (subjectFocus() ? ' · ваш предмет: ' + mySubjects().join(', ') : '');
   $('#journal-title').textContent = app.kind === 'primary' ? 'Класс ' + s.cls : app.kind === 'exam' ? s.exam : s.cls + ' класс';
-  const choices = availableSheets().filter(x => groupKey(x) === app.group);
+  const choices = journalSheets().filter(x => groupKey(x) === app.group);
   const select = $('#journal-select');
   select.innerHTML = choices.map(x => `<option value="${escapeHTML(x.id)}">${escapeHTML(x.subject)}</option>`).join('');
   select.value = app.journal;

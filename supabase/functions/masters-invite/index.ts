@@ -1,7 +1,8 @@
 // Supabase Edge Function «masters-invite».
 // Администратор журнала создаёт персональную ссылку для сотрудника:
 //   type: "invite"   — приглашение нового сотрудника (доступ открывается сразу);
-//   type: "recovery" — смена забытого пароля для уже зарегистрированного.
+//   type: "recovery" — смена забытого пароля для уже зарегистрированного;
+//   type: "delete"   — удаление сотрудника (user_id), чтобы при необходимости пригласить заново.
 // Письма не отправляются: администратор передаёт ссылку лично.
 // Секретный ключ берётся из окружения функции и в браузер не попадает.
 
@@ -39,10 +40,27 @@ Deno.serve(async (req) => {
     if (callerError || !caller?.user) return json({ error: 'Войдите в журнал заново.' }, 401);
     const { data: profile } = await admin.from('staff_profiles').select('status, role, email').eq('user_id', caller.user.id).maybeSingle();
     if (!profile || profile.status !== 'active' || profile.role !== 'admin') {
-      return json({ error: 'Создавать ссылки может только администратор.' }, 403);
+      return json({ error: 'Это действие доступно только администратору.' }, 403);
     }
 
     const body = await req.json().catch(() => ({}));
+
+    // Удаление сотрудника: учётная запись удаляется, его отметки и история остаются.
+    if (body.type === 'delete') {
+      const id = String(body.user_id ?? '');
+      if (!/^[0-9a-f-]{36}$/i.test(id)) return json({ error: 'Не выбран сотрудник.' }, 400);
+      if (id === caller.user.id) return json({ error: 'Свою учётную запись удалить нельзя.' }, 400);
+      const { data: target } = await admin.from('staff_profiles').select('email, full_name').eq('user_id', id).maybeSingle();
+      const { error: deleteError } = await admin.auth.admin.deleteUser(id);
+      if (deleteError && !/not found/i.test(deleteError.message)) return json({ error: 'Не удалось удалить: ' + deleteError.message }, 400);
+      await admin.from('staff_profiles').delete().eq('user_id', id);
+      await admin.from('audit_log').insert({
+        action: 'access', actor: profile.email ?? '',
+        detail: 'Удалён сотрудник: ' + [target?.full_name, target?.email].filter(Boolean).join(' · '),
+      });
+      return json({ ok: true });
+    }
+
     const email = String(body.email ?? '').trim().toLowerCase();
     const type = body.type === 'recovery' ? 'recovery' : 'invite';
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: 'Проверьте адрес почты.' }, 400);
