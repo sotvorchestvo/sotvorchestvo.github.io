@@ -198,6 +198,8 @@ const demoBackend = DEMO_MODE ? (() => {
     masters_session_info: () => ({ status: 'active', role: 'admin', full_name: 'Демо Администратор', email: 'demo@sotvorchestvo.example',
       groups: (staff.find(p => p.user_id === 'demo') || {}).groups || [], settings: { ...demoSettings } }),
     staff_touch: () => null,
+    staff_set_name: ({ p_name }) => { staff[0].full_name = p_name; return null; },
+    my_groups_set: ({ p_groups }) => { staff[0].groups = [...p_groups]; return true; },
     journal_settings_save: ({ p_settings }) => { demoSettings = { ...p_settings }; return demoSettings; },
     teacher_groups_set: ({ target_user, p_groups }) => { staff.find(p => p.user_id === target_user).groups = [...p_groups]; return true; },
     masters_account_rename: ({ target_user, p_name }) => { staff.find(p => p.user_id === target_user).full_name = p_name; return true; },

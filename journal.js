@@ -92,9 +92,14 @@ function renderAll() {
   $('#stats-view').hidden = !loaded || app.view !== 'stats';
   $('#curators-view').hidden = !loaded || app.view !== 'curators';
   $('#admin-view').hidden = !loaded || app.view !== 'admin';
-  $('.topbar .groups').hidden = app.view === 'curators' || app.view === 'admin';
+  $('#cabinet-view').hidden = !loaded || app.view !== 'cabinet';
+  $('.topbar .groups').hidden = ['curators', 'admin', 'cabinet'].includes(app.view);
   if (!loaded) return;
-  if (app.view === 'admin') { $('#empty-state').hidden = true; $('#journal-view').hidden = true; return; }
+  if (app.view === 'admin' || app.view === 'cabinet') {
+    $('#empty-state').hidden = true; $('#journal-view').hidden = true;
+    if (app.view === 'cabinet') renderCabinet();
+    return;
+  }
   if (app.view === 'stats') { $('#empty-state').hidden = true; renderStats(); return; }
   if (app.view === 'curators') { $('#empty-state').hidden = true; renderCurators(); return; }
   renderJournal();
@@ -314,8 +319,10 @@ $('#student-search').oninput = () => renderAll();
 $('#journal-select').onchange = event => { app.journal = event.target.value; selectJournal(); };
 $$('[data-kind]').forEach(button => button.addEventListener('click', () => {
   app.kind = button.dataset.kind; app.group = ''; app.journal = ''; $('#student-search').value = '';
-  if (app.view === 'curators') app.view = 'journal';
+  // Из меню слева раздел всегда открывает журнал. В статистике окно выбора раздела (на телефоне) только меняет фильтр.
+  if (app.view !== 'stats' || button.classList.contains('nav-item')) app.view = 'journal';
   selectJournal();
+  window.scrollTo({ top: 0 });
 }));
 $$('[data-quarter]').forEach(button => button.addEventListener('click', () => {
   app.quarter = button.dataset.quarter; app.day = ''; app.journal = '';

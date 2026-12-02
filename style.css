@@ -746,3 +746,9 @@ body.training-on .main::before { content: 'Учебный класс · трен
 .issued-password dt { color: var(--muted); font-size: 13px; }
 .issued-password dd { margin: 0; font-weight: 600; word-break: break-all; }
 .pw-big { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 22px; letter-spacing: .04em; }
+#cabinet-message:empty { display: none; }
+#cabinet-message { padding: 12px 16px; border-radius: 14px; background: var(--accent-soft); color: var(--accent-text); font-weight: 600; margin: 0 0 14px; }
+#cabinet-message.is-error { background: var(--absent-bg); color: var(--absent); }
+.cabinet-start { margin-bottom: 16px; border: 2px solid var(--brand-orange); }
+.cabinet-start p { margin: 6px 0 0; font-size: 15px; line-height: 1.5; }
+.group-editor fieldset .muted { flex-basis: 100%; margin: 0 0 4px; }

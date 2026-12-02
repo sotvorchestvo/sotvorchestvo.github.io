@@ -494,14 +494,20 @@ const notif = { items: [], local: [], lastId: 0, started: false };
 const NOTIF_ICON = { request: 'i-parents', access: 'i-check', curator: 'i-parents', announce: 'i-bell', reminder: 'i-alert' };
 const seenKey = () => 'masters-reminder-seen:' + staffId;
 
+/** Незаполненные уроки сотрудника: в закреплённых классах и по его предметам. */
+function myBacklog(days) {
+  const mine = new Set(staffGroups()), subjects = new Set(mySubjects());
+  if (!mine.size) return [];
+  return lessonBacklog(days)
+    .map(g => ({ ...g, missing: mine.has(g.group) ? g.missing : g.missing.filter(m => m.sheet.kind === 'class' && subjects.has(m.sheet.subject)) }))
+    .filter(g => g.missing.length);
+}
+
 /** Напоминания, которые журнал считает сам: незаполненные уроки в классах сотрудника. */
 function refreshReminders() {
   notif.local = [];
-  const mine = new Set(staffGroups()), subjects = new Set(mySubjects());
-  if (journalSettings.reminders.enabled && mine.size && app.journals.length) {
-    const groups = lessonBacklog(journalSettings.reminders.days)
-      .map(g => ({ ...g, missing: mine.has(g.group) ? g.missing : g.missing.filter(m => m.sheet.kind === 'class' && subjects.has(m.sheet.subject)) }))
-      .filter(g => g.missing.length);
+  if (journalSettings.reminders.enabled && staffGroups().length && app.journals.length) {
+    const groups = myBacklog(journalSettings.reminders.days);
     const total = groups.reduce((n, g) => n + g.missing.length, 0);
     if (total) {
       const id = 'backlog:' + localToday() + ':' + total;
@@ -516,6 +522,7 @@ function refreshReminders() {
     }
   }
   renderBell();
+  updateCabinetBadge();
 }
 
 async function pollNotifications() {
