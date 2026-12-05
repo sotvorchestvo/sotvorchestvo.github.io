@@ -193,7 +193,12 @@ function renderStats() {
   if (!slices.some(([key]) => key === statsState.slice)) statsState.slice = slices[0][0];
   const rows = sliceRows(statsState.slice);
 
-  view.innerHTML = `
+  const sectionBar = `<div class="stats-sections">
+      <div class="segmented big" role="group" aria-label="Раздел">${[['primary', 'i-primary', 'Начальная школа'], ['class', 'i-class', 'Классы 5–11'], ['exam', 'i-exam', 'ОГЭ и ЕГЭ']]
+        .map(([kind, icon, label]) => `<button data-ssection="${kind}" aria-pressed="${app.kind === kind}"><svg><use href="#${icon}"/></svg>${label}</button>`).join('')}</div>
+      <div class="segmented" role="group" aria-label="Четверть">${['II', 'III', 'IV'].map(q => `<button data-squarter="${q}" aria-pressed="${app.quarter === q}">${q} четв.</button>`).join('')}</div>
+    </div>`;
+  view.innerHTML = sectionBar + `
     <div class="page-head">
       <div class="page-title"><p class="eyebrow">Статистика · ${escapeHTML(section)} · ${periodLabel}</p><h1>${escapeHTML(groupLabel)}</h1></div>
       <div class="head-actions">
@@ -268,7 +273,10 @@ function exportReport() {
 $('#stats-view').addEventListener('click', event => {
   const b = event.target.closest('button');
   if (!b) return;
-  if (b.dataset.period) { statsState.period = b.dataset.period; renderStats(); }
+  // Раздел и четверть: статистика показывает весь раздел («Все классы»), класс выбирается кнопками сверху.
+  if (b.dataset.ssection) { if (app.kind !== b.dataset.ssection) { app.kind = b.dataset.ssection; app.journal = ''; selectJournal(); app.group = ''; renderAll(); } }
+  else if (b.dataset.squarter) { if (app.quarter !== b.dataset.squarter) { const group = app.group; app.quarter = b.dataset.squarter; app.day = ''; app.journal = ''; selectJournal(); app.group = group; renderAll(); } }
+  else if (b.dataset.period) { statsState.period = b.dataset.period; renderStats(); }
   else if (b.dataset.slice) { statsState.slice = b.dataset.slice; renderStats(); }
   else if (b.hasAttribute('data-sort')) { statsState.worstFirst = !statsState.worstFirst; renderStats(); }
   else if (b.hasAttribute('data-report')) exportReport();

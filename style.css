@@ -755,3 +755,7 @@ body.training-on .main::before { content: 'Учебный класс · трен
 .student-editor { margin: 4px 0 10px; padding: 14px 16px; border-radius: 14px; border: 2px solid var(--accent); background: var(--surface-2); display: flex; flex-direction: column; gap: 8px; }
 .student-editor p { margin: 0; }
 .manage-row .manage-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.stats-sections { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+.segmented.big button { display: inline-flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 16px; font-size: 15px; font-weight: 600; }
+.segmented.big button svg { width: 18px; height: 18px; }
+@media (max-width: 760px) { .stats-sections .segmented.big { width: 100%; } .stats-sections .segmented.big button { flex: 1; justify-content: center; padding: 0 6px; font-size: 13px; } .segmented.big button svg { display: none; } }
