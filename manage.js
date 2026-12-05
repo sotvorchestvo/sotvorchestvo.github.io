@@ -5,6 +5,7 @@ const adminEl = id => document.getElementById(id);
 const actionNames = {
   registration: 'Регистрация', access: 'Изменение доступа', mark: 'Отметка', legacy: 'До переноса',
   invite: 'Приглашение', add: 'Добавление ученика', archive: 'Архивирование', restore: 'Восстановление',
+  rename: 'Исправление ФИО ученика',
 };
 let activePanel = 'summary', studentsForGroup = [], historyCursor = null, viewTicket = 0;
 const rosterState = { version: -1, rows: [], originals: new Map(), ticket: 0 };
@@ -22,7 +23,9 @@ function applyRoster(changes) {
     if (!rosterState.originals.has(sheet.id)) rosterState.originals.set(sheet.id, sheet.students);
     const base = rosterState.originals.get(sheet.id), edits = bySheet.get(sheet.id) || [];
     const inactive = new Set(edits.filter(row => !row.active).map(row => row.row));
+    const renamed = new Map(edits.filter(row => !row.added && row.name).map(row => [row.row, row.name]));
     sheet.students = base.filter(student => !inactive.has(student.row))
+      .map(student => (renamed.has(student.row) && renamed.get(student.row) !== student.name ? { ...student, name: renamed.get(student.row), renamedFrom: student.name } : student))
       .concat(edits.filter(row => row.added && row.active).map(row => ({ name: row.name, row: row.row, dailyRow: row.dailyRow, added: true })))
       .sort((a, b) => a.row - b.row);
   }
@@ -72,14 +75,72 @@ function renderStudents() {
     .sort((a, b) => byName(a.name, b.name));
   for (const student of matches) {
     const row = line(displayName(student.name));
-    row.append(actionButton(active ? 'В архив' : 'Восстановить', async () => {
+    const actions = element('div', undefined, 'manage-actions');
+    if (active) actions.append(actionButton('Изменить', async () => { rosterEditing = rosterEditing === student.name ? null : student.name; renderStudents(); }));
+    actions.append(actionButton(active ? 'В архив' : 'Восстановить', async () => {
       const group = groupValue(), task = active ? 'archive' : 'restore';
       if (active && !window.confirm('Переместить в архив: ' + displayName(student.name) + ' · ' + group + '? Прежние отметки сохранятся.')) return;
       await editRoster(group, student.name, task);
     }));
+    row.append(actions);
     list.append(row);
+    if (active && rosterEditing === student.name) list.append(studentEditor(student));
   }
   if (!list.childElementCount) list.append(element('p', active ? 'В списке нет подходящих учеников.' : 'Архив пуст или совпадений нет.', 'muted'));
+}
+
+let rosterEditing = null;
+/** Группы, где сейчас учится ученик с таким именем (по загруженному журналу). */
+function groupsOfStudent(name) {
+  return [...new Set(app.journals.filter(s => s.kind !== 'primarySubject' && s.students.some(x => x.name === name)).map(rosterGroupOf))].sort(sortRu);
+}
+/** Панель «Изменить»: исправить ФИО и перевести в другой класс или группу. */
+function studentEditor(student) {
+  const box = element('div', undefined, 'student-editor');
+  const groups = groupsOfStudent(student.name), current = groupValue();
+  box.innerHTML = `
+    <form class="control-row" data-rename>
+      <label class="field">Фамилия, имя и отчество<input name="name" maxlength="150" minlength="2" required></label>
+      <label class="check"><input type="checkbox" name="everywhere" ${groups.length > 1 ? 'checked' : ''}><span>Во всех классах и группах${groups.length > 1 ? ' (' + groups.length + ')' : ''}</span></label>
+      <button class="btn btn-primary">Сохранить ФИО</button>
+    </form>
+    <p class="muted small">Учится в: ${groups.map(escapeHTML).join(', ') || escapeHTML(current)}. Отметки при исправлении ФИО сохраняются.</p>
+    <form class="control-row" data-move>
+      <label class="field">Перевести из «${escapeHTML(current)}» в<select name="target"><option value="">— выберите класс или группу —</option></select></label>
+      <button class="btn">Перевести</button>
+    </form>
+    <p class="muted small">При переводе ученик уходит в архив этой группы (прежние отметки остаются там) и добавляется в новую.</p>
+    <div class="sheet-actions"><button type="button" class="btn" data-cancel>Закрыть</button></div>`;
+  const rename = box.querySelector('[data-rename]'), move = box.querySelector('[data-move]');
+  rename.elements.name.value = displayName(student.name);
+  const select = move.elements.target;
+  for (const option of adminEl('manage-group').options) if (option.value !== current) select.add(new Option(option.value, option.value));
+  rename.onsubmit = event => {
+    event.preventDefault();
+    const value = rename.elements.name.value.trim().replace(/\s+/g, ' '), everywhere = rename.elements.everywhere.checked;
+    perform(rename.querySelector('button'), async () => {
+      if (value === student.name) throw new Error('ФИО не изменилось.');
+      const affected = await callJournal('masters_roster_rename', { group_name: current, old_name: student.name, new_name: value, everywhere });
+      rosterEditing = null;
+      await refreshRoster(); renderAll(); await loadRosterPanel();
+      note('ФИО исправлено: ' + displayName(value) + ' · листов: ' + affected + '.');
+    });
+  };
+  move.onsubmit = event => {
+    event.preventDefault();
+    const target = select.value;
+    perform(move.querySelector('button'), async () => {
+      if (!target) throw new Error('Выберите, куда перевести ученика.');
+      if (!window.confirm('Перевести ' + displayName(student.name) + ' из «' + current + '» в «' + target + '»?')) return;
+      await callJournal('masters_roster_edit', { group_name: target, student_name: student.name, task: 'add' });
+      await callJournal('masters_roster_edit', { group_name: current, student_name: student.name, task: 'archive' });
+      rosterEditing = null;
+      await refreshRoster(); renderAll(); await loadRosterPanel();
+      note(displayName(student.name) + ' переведён(а) в «' + target + '».');
+    });
+  };
+  box.querySelector('[data-cancel]').onclick = () => { rosterEditing = null; renderStudents(); };
+  return box;
 }
 
 async function loadRosterPanel() {

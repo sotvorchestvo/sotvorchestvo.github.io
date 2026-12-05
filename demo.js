@@ -224,12 +224,26 @@ const demoBackend = DEMO_MODE ? (() => {
       const group = group_name || null;
       if (!group) return { groups, students: [] };
       const sheet = sheetsOfGroup(group)[0];
-      const archived = roster.rows.filter(r => r.sheet === sheet.id && !r.active).map(r => r.name);
-      const base = rosterOriginalNames(sheet);
-      const added = roster.rows.filter(r => r.sheet === sheet.id && r.added && r.active).map(r => r.name);
-      const students = [...base.filter(n => !archived.includes(n)), ...added].map(name => ({ name, active: true }))
-        .concat(archived.map(name => ({ name, active: false })));
-      return { groups, students };
+      const edits = roster.rows.filter(r => r.sheet === sheet.id);
+      const base = (rosterState.originals.get(sheet.id) || sheet.students).filter(s => !s.added).map(s => {
+        const e = edits.find(r => r.row === s.row && !r.added);
+        return { name: e?.name || s.name, active: e ? e.active : true };
+      });
+      return { groups, students: base.concat(edits.filter(r => r.added).map(r => ({ name: r.name, active: r.active }))) };
+    },
+    masters_roster_rename: ({ group_name, old_name, new_name, everywhere }) => {
+      let n = 0;
+      for (const sheet of journals.filter(s => everywhere || groupName(s) === group_name)) {
+        for (const s of (rosterState.originals.get(sheet.id) || sheet.students)) {
+          const e = roster.rows.find(r => r.sheet === sheet.id && r.row === s.row);
+          if ((e?.name || s.name) !== old_name) continue;
+          if (e) e.name = new_name; else roster.rows.push({ sheet: sheet.id, row: s.row, name: new_name, active: true, added: false });
+          n++;
+        }
+      }
+      if (!n) throw new Error('Ученик не найден');
+      roster.version++;
+      return n;
     },
     masters_roster_edit: ({ group_name, student_name, task }) => {
       const sheets = sheetsOfGroup(group_name);

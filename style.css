@@ -752,3 +752,6 @@ body.training-on .main::before { content: 'Учебный класс · трен
 .cabinet-start { margin-bottom: 16px; border: 2px solid var(--brand-orange); }
 .cabinet-start p { margin: 6px 0 0; font-size: 15px; line-height: 1.5; }
 .group-editor fieldset .muted { flex-basis: 100%; margin: 0 0 4px; }
+.student-editor { margin: 4px 0 10px; padding: 14px 16px; border-radius: 14px; border: 2px solid var(--accent); background: var(--surface-2); display: flex; flex-direction: column; gap: 8px; }
+.student-editor p { margin: 0; }
+.manage-row .manage-actions { display: flex; gap: 8px; flex-wrap: wrap; }

@@ -43,7 +43,11 @@ function prepareRosterExport(grouped){
   const sheets=new Map(app.journals.map(sheet=>[sheet.id,sheet]));
   for(const item of rosterState.rows){
     if(!grouped[item.sheet])grouped[item.sheet]={};
-    if(!item.added)continue;
+    if(!item.added){
+      const original=(rosterState.originals.get(item.sheet)||[]).find(s=>s.row===item.row);
+      if(original&&item.name&&original.name!==item.name&&!Object.hasOwn(grouped[item.sheet],'A'+item.row))grouped[item.sheet]['A'+item.row]=item.name;
+      continue;
+    }
     const sheet=sheets.get(item.sheet), edits=grouped[item.sheet], student=sheet.students.find(s=>s.row===item.row);
     edits['A'+item.row]=item.name;
     if(!student)continue;
