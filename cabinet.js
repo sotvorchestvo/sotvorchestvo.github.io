@@ -103,6 +103,12 @@ function renderCabinet() {
         ${cabinet.editing ? cabinetGroupEditor(groups) : ''}
       </section>
 
+      ${groups.length ? `<section class="card admin-card wide" id="cabinet-schedule">
+        <div class="card-title"><h3>Моё расписание</h3><span class="muted small">в какие дни недели идут ваши уроки</span></div>
+        <p class="muted small">Отметьте дни один раз — и журнал точно будет знать, какие уроки вы ещё не заполнили. Нажмите на день, чтобы включить или выключить.</p>
+        ${scheduleEditorHTML(scheduleSeries(mySheets()))}
+      </section>` : ''}
+
       <section class="card admin-card">
         <h3>Мои данные</h3>
         <form id="cabinet-name" class="announce-form">
@@ -127,6 +133,8 @@ function renderCabinet() {
   box.querySelectorAll('[data-open-today]').forEach(b => { b.onclick = () => { const l = today[+b.dataset.openToday]; openLesson(l.sheet, l.date); }; });
   box.querySelectorAll('[data-open-missing]').forEach(b => { b.onclick = () => { const m = missing[+b.dataset.openMissing]; openLesson(m.sheet, m.date); }; });
   bindCabinetForms(box);
+  const scheduleBox = box.querySelector('#cabinet-schedule');
+  if (scheduleBox) bindScheduleEditor(scheduleBox, cabinetNote, () => setTimeout(renderCabinet, 50));
   updateCabinetBadge();
 }
 
@@ -204,3 +212,66 @@ cabinetEl('cabinet-body').addEventListener('click', event => {
     });
   }
 });
+
+/* ---------- Расписание уроков: дни недели каждого предмета ---------- */
+const SCHEDULE_DAYS = [[1, 'Пн'], [2, 'Вт'], [3, 'Ср'], [4, 'Чт'], [5, 'Пт'], [6, 'Сб']];
+
+/** Предметы (без повторов по четвертям) из списка листов. */
+function scheduleSeries(sheets) {
+  const seen = new Map();
+  for (const sheet of sheets) {
+    if (sheet.kind === 'primarySubject' || sheet.training) continue;
+    const key = seriesKey(sheet);
+    if (!seen.has(key) || sheet.quarter === app.quarter) seen.set(key, sheet);
+  }
+  return [...seen.entries()].map(([key, sheet]) => ({ key, sheet }))
+    .sort((a, b) => sortRu(assignKey(a.sheet), assignKey(b.sheet)) || sortRu(a.sheet.subject, b.sheet.subject));
+}
+
+function scheduleEditorHTML(series) {
+  if (!series.length) return '<p class="muted">Здесь пока нет предметов.</p>';
+  const days = lessonWeekdays();
+  return `<div class="schedule-editor">
+    ${series.map(({ key, sheet }) => {
+      const chosen = days.get(key) || new Set(), explicit = Object.hasOwn(lessonSchedule, key);
+      return `<div class="schedule-row" data-key="${escapeHTML(key)}" data-explicit="${explicit}">
+        <div class="manage-text"><strong>${escapeHTML(lessonLabel(sheet))}</strong><small>${explicit ? 'указано' : chosen.size ? 'угадано по отметкам — проверьте' : 'не указано'}</small></div>
+        <div class="weekday-set" role="group" aria-label="Дни уроков: ${escapeHTML(lessonLabel(sheet))}">${SCHEDULE_DAYS.map(([n, label]) => `<button type="button" class="weekday ${chosen.has(n) ? 'on' : ''}" data-weekday="${n}" aria-pressed="${chosen.has(n)}">${label}</button>`).join('')}</div>
+      </div>`;
+    }).join('')}
+    <div class="sheet-actions"><button type="button" class="btn btn-primary" data-save-schedule>Сохранить расписание</button></div>
+  </div>`;
+}
+
+/** Кнопки дней и сохранение. note — куда писать результат. */
+function bindScheduleEditor(box, note, after) {
+  box.addEventListener('click', event => {
+    const day = event.target.closest('[data-weekday]');
+    if (day) {
+      const on = !day.classList.contains('on');
+      day.classList.toggle('on', on);
+      day.setAttribute('aria-pressed', String(on));
+      day.closest('.schedule-row').dataset.touched = 'true';
+      return;
+    }
+    const save = event.target.closest('[data-save-schedule]');
+    if (!save) return;
+    const items = [...box.querySelectorAll('.schedule-row')].map(row => ({
+      key: row.dataset.key, explicit: row.dataset.explicit === 'true', touched: row.dataset.touched === 'true',
+      weekdays: [...row.querySelectorAll('.weekday.on')].map(b => Number(b.dataset.weekday)),
+    })).filter(item => item.weekdays.length || item.explicit || item.touched);
+    save.disabled = true;
+    (async () => {
+      try {
+        if (!items.length) { note('Отметьте дни уроков.'); return; }
+        await callJournal('schedule_set', { p_items: items.map(({ key, weekdays }) => ({ key, weekdays })) });
+        for (const item of items) lessonSchedule[item.key] = item.weekdays;
+        refreshReminders();
+        note('Расписание сохранено: ' + items.length + ' ' + plural(items.length, 'предмет', 'предмета', 'предметов') + '.');
+        after?.();
+      } catch (error) {
+        note(/schedule_set|function|schema cache/i.test(error.message) ? 'Расписание заработает после обновления базы. Сообщите администратору.' : error.message, true);
+      } finally { save.disabled = false; }
+    })();
+  });
+}

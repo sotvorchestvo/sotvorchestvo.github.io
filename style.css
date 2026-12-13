@@ -759,3 +759,33 @@ body.training-on .main::before { content: 'Учебный класс · трен
 .segmented.big button { display: inline-flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 16px; font-size: 15px; font-weight: 600; }
 .segmented.big button svg { width: 18px; height: 18px; }
 @media (max-width: 760px) { .stats-sections .segmented.big { width: 100%; } .stats-sections .segmented.big button { flex: 1; justify-content: center; padding: 0 6px; font-size: 13px; } .segmented.big button svg { display: none; } }
+.schedule-editor { display: flex; flex-direction: column; gap: 6px; }
+.schedule-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line-soft); }
+.schedule-row .manage-text { min-width: 200px; flex: 1; }
+.weekday-set { display: flex; gap: 6px; }
+.weekday { min-width: 46px; min-height: 42px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font-weight: 700; font-size: 14px; }
+.weekday.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+@media (max-width: 760px) { .weekday { min-width: 0; flex: 1; } .weekday-set { width: 100%; } }
+.except-btn { display: block; margin: 4px auto 0; padding: 2px 6px; border: 0; background: none; color: var(--accent-text); font-size: 12px; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+#day-summary .except-btn { display: inline-flex; margin: 0 0 0 8px; font-size: 14px; min-height: 40px; align-items: center; }
+dialog#except-dialog { width: min(560px, calc(100vw - 24px)); }
+.except-list { display: flex; flex-direction: column; gap: 6px; max-height: 55vh; overflow: auto; margin: 10px 0; }
+.except-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 6px 4px 4px; border-radius: 12px; border: 1px solid var(--line-soft); }
+.except-row.picked { border-color: color-mix(in srgb, var(--absent) 45%, var(--line)); background: var(--absent-bg); }
+.except-name { display: flex; align-items: center; gap: 10px; flex: 1; min-height: 48px; padding: 0 8px; border: 0; background: none; color: var(--text); font-size: 15px; font-weight: 600; text-align: left; cursor: pointer; }
+.except-reasons { display: flex; gap: 6px; }
+.mark-history { margin-top: 8px; }
+.mark-history summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--accent-text); padding: 6px 0; }
+.history-item { padding: 4px 0; border-bottom: 1px solid var(--line-soft); }
+.case-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.parent-message { margin-top: 10px; padding: 12px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line-soft); }
+.parent-message textarea { font-size: 14px; line-height: 1.5; }
+.case-history { margin-top: 8px; font-size: 13px; }
+.case-history summary { cursor: pointer; font-weight: 600; color: var(--accent-text); padding: 4px 0; }
+.backups { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; }
+.backups h3 { margin: 0; }
+.backups > .btn { align-self: flex-start; }
+.bulk-add { margin: 4px 0 10px; }
+.bulk-add summary { cursor: pointer; font-weight: 600; color: var(--accent-text); padding: 8px 0; }
+.report-periods { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; }
+dialog#report-dialog { width: min(480px, calc(100vw - 24px)); }

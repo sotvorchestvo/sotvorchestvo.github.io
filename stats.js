@@ -206,6 +206,7 @@ function renderStats() {
           <button data-period="quarter" aria-pressed="${statsState.period === 'quarter'}">${app.quarter} четверть</button>
           <button data-period="year" aria-pressed="${statsState.period === 'year'}">Учебный год</button>
         </div>
+        <button class="btn btn-primary" data-big-report><svg><use href="#i-stats"/></svg>Отчёт для педсовета</button>
         <button class="btn" data-report><svg><use href="#i-download"/></svg>Отчёт CSV</button>
       </div>
     </div>

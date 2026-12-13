@@ -153,6 +153,7 @@ const demoBackend = DEMO_MODE ? (() => {
   const curatorCases = [];
   const ago = h => new Date(Date.now() - h * 36e5).toISOString();
   let demoSettings = {};
+  const demoSchedule = {}, demoBackups = [];
   const staff = [
     { user_id: 'demo', email: 'demo@sotvorchestvo.example', full_name: 'Демо Администратор', status: 'active', role: 'admin', requested_role: 'admin', last_seen_at: ago(0), groups: [] },
     { user_id: 'u2', email: 'teacher@sotvorchestvo.example', full_name: 'Ковалёва Ирина Сергеевна', status: 'active', role: 'curator', requested_role: 'curator', last_seen_at: ago(3), groups: [] },
@@ -198,6 +199,12 @@ const demoBackend = DEMO_MODE ? (() => {
     masters_session_info: () => ({ status: 'active', role: 'admin', full_name: 'Демо Администратор', email: 'demo@sotvorchestvo.example',
       groups: (staff.find(p => p.user_id === 'demo') || {}).groups || [], settings: { ...demoSettings } }),
     staff_touch: () => null,
+    cell_history: ({ p_key }) => events.filter(e => e.cell_key === p_key).slice(-30).reverse().map(e => ({ created_at: new Date().toISOString(), value: e.cell_value, deleted: !!e.is_deleted, who: 'Демо Администратор' })),
+    schedule_list: () => ({ ...demoSchedule }),
+    schedule_set: ({ p_items }) => { for (const i of p_items) demoSchedule[i.key] = i.weekdays; return p_items.length; },
+    backups_list: () => demoBackups.map(({ data, ...b }) => b).reverse(),
+    backup_get: ({ p_id }) => { const b = demoBackups.find(x => x.id === p_id); return b ? { ...b.data, created_at: b.created_at } : null; },
+    backup_now: () => { demoBackups.push({ id: demoBackups.length + 1, created_at: new Date().toISOString(), made_by: 'demo@sotvorchestvo.example', marks: Object.keys(patches).length, fingerprint: null, data: { patches: { ...patches }, roster: roster.rows.map(r => ({ ...r })) } }); return demoBackups.length; },
     staff_set_name: ({ p_name }) => { staff[0].full_name = p_name; return null; },
     my_groups_set: ({ p_groups }) => { staff[0].groups = [...p_groups]; return true; },
     journal_settings_save: ({ p_settings }) => { demoSettings = { ...p_settings }; return demoSettings; },

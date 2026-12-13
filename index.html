@@ -27,6 +27,7 @@
 <script src="manage.js" defer></script>
 <script src="admin.js" defer></script>
 <script src="cabinet.js" defer></script>
+<script src="report.js" defer></script>
 <script src="app.js" defer></script>
 </head>
 <body>
@@ -244,6 +245,13 @@
         <label class="field">Класс или экзаменационная группа<select id="manage-group"></select></label>
         <p class="muted small">Изменения применяются ко всем листам выбранного класса или группы за II–IV четверти. Отметки выбывшего ученика сохраняются в архиве.</p>
         <form id="student-add" class="control-row"><label class="field">Фамилия и имя ученика<input name="name" placeholder="Например, Иванова Мария" maxlength="150" minlength="2" required></label><button class="btn btn-primary">Добавить</button></form>
+        <details class="bulk-add"><summary>Добавить сразу список учеников</summary>
+          <form id="student-bulk" class="announce-form">
+            <label class="field">Каждый ученик — с новой строки: фамилия, имя (и отчество)<textarea name="names" rows="8" placeholder="Иванова Мария Петровна&#10;Петров Илья&#10;Сидорова Анна"></textarea></label>
+            <p class="muted small">Можно вставить столбец из Excel или Word. Нумерация в начале строк уберётся сама, повторы и те, кто уже в списке, пропускаются.</p>
+            <button class="btn btn-primary">Добавить список</button>
+          </form>
+        </details>
         <div class="control-row"><label class="field">Найти ученика<input id="roster-filter" type="search"></label><label class="field">Список<select id="roster-mode"><option value="active">Ученики класса</option><option value="archive">Архив</option></select></label></div>
         <div id="manage-students" class="manage-list"></div>
       </section>
@@ -314,9 +322,34 @@
     </header>
     <div class="mark-options" id="mark-options"></div>
     <label class="field">Своя отметка<input id="custom-mark" maxlength="120" placeholder="Например, У-50 мин или оп; вк"></label>
+    <details id="mark-history" class="mark-history"><summary>История изменений этой клетки</summary><div id="mark-history-list" class="muted small">Загружаем…</div></details>
     <div class="sheet-actions">
       <button type="button" class="btn" id="reset-mark">Вернуть исходную</button>
       <button type="button" class="btn btn-primary" id="apply-mark">Сохранить</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Отчёт для педсовета -->
+<dialog id="report-dialog" class="sheet" aria-labelledby="report-title">
+  <header class="sheet-head"><div><h3 id="report-title">Отчёт для педсовета</h3><p class="muted">Вся школа: посещаемость по классам, динамика, зона риска, работа с родителями.</p></div></header>
+  <div id="report-periods" class="report-periods"></div>
+  <p class="muted small">Отчёт откроется в новой вкладке — там кнопка «Печать / сохранить PDF».</p>
+  <div class="sheet-actions"><button type="button" class="btn" id="report-cancel">Отмена</button><button type="button" class="btn btn-primary" id="report-open">Открыть отчёт</button></div>
+</dialog>
+
+<!-- Быстрая отметка: все пришли, кроме… -->
+<dialog id="except-dialog" class="sheet" aria-labelledby="except-title">
+  <form method="dialog">
+    <header class="sheet-head">
+      <div><h3 id="except-title">Все пришли, кроме…</h3><p id="except-date" class="muted"></p></div>
+      <button class="icon-btn" aria-label="Закрыть"><svg><use href="#i-close"/></svg></button>
+    </header>
+    <p class="muted">Нажмите на тех, кого <b>не было</b>. Остальным поставится «П». Причину можно выбрать справа.</p>
+    <div id="except-list" class="except-list"></div>
+    <div class="sheet-actions">
+      <button type="button" class="btn" value="cancel" data-except-cancel>Отмена</button>
+      <button type="button" class="btn btn-primary" id="except-apply">Подтвердить урок</button>
     </div>
   </form>
 </dialog>

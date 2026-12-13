@@ -74,11 +74,19 @@ function applyExcelRoster(doc,sheetName){
     }
   }
 }
-async function exportWorkbook(){
+/** Выгрузка Excel. snapshot — резервная копия: её отметки и списки вместо нынешних. */
+async function exportWorkbook({snapshot=null}={}){
   const buttons=$$('[data-export]');buttons.forEach(b=>{b.disabled=true;});toast('Готовим Excel…');
+  const saved=snapshot?{patches:app.patches,rows:rosterState.rows,version:rosterState.version,polling:sync.polling}:null;
   try{
-    await flushChanges();
-    await pollChanges();
+    if(snapshot){
+      sync.polling=true; // пока собираем копию, не подмешиваем свежие отметки
+      app.patches={...(snapshot.patches||{})};
+      applyRoster({rows:snapshot.roster||[],version:rosterState.version});
+    }else{
+      await flushChanges();
+      await pollChanges();
+    }
     const original=await app.source();
     const zip=await JSZip.loadAsync(original),meta=await workbookMeta(zip);
     const grouped={};
@@ -88,7 +96,7 @@ async function exportWorkbook(){
     }
     prepareRosterExport(grouped);
     for(const [name,changes] of Object.entries(grouped)){
-      const path=meta.mapping[name]?.path;if(!path)throw new Error('Лист отсутствует в исходном Excel');
+      const path=meta.mapping[name]?.path;if(!path){if(snapshot)continue;throw new Error('Лист отсутствует в исходном Excel');}
       const doc=parseXML(await zip.file(path).async('string'));
       // Shared formulas must be expanded before replacing the anchor cell.
       const formulaCells=all(doc,'c').filter(c=>first(c,'f')?.getAttribute('t')==='shared');
@@ -117,10 +125,13 @@ async function exportWorkbook(){
     for(const node of all(types,'Override'))if(node.getAttribute('PartName')==='/xl/calcChain.xml')node.remove();
     zip.file('[Content_Types].xml',new XMLSerializer().serializeToString(types));
     const blob=await zip.generateAsync({type:'blob',compression:'DEFLATE'});
-    download(blob,'Посещаемость — '+localToday()+'.xlsx');
-    app.dirty=false;toast('Excel с вашими изменениями скачан');
+    if(snapshot){download(blob,'Посещаемость — резервная копия от '+String(snapshot.created_at||'').slice(0,10)+'.xlsx');toast('Резервная копия скачана');}
+    else{download(blob,'Посещаемость — '+localToday()+'.xlsx');app.dirty=false;toast('Excel с вашими изменениями скачан');}
   }catch(error){console.error(error);toast('Не удалось выгрузить Excel. '+error.message);}
-  finally{buttons.forEach(b=>{b.disabled=false;});}
+  finally{
+    if(saved){app.patches=saved.patches;applyRoster({rows:saved.rows,version:saved.version});sync.polling=saved.polling;renderAll();}
+    buttons.forEach(b=>{b.disabled=false;});
+  }
 }
 async function digest(buffer){return [...new Uint8Array(await crypto.subtle.digest('SHA-256',buffer))].map(x=>x.toString(16).padStart(2,'0')).join('');}
 async function parseImported(buffer){

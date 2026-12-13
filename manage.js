@@ -197,7 +197,7 @@ async function showPanel(name) {
   else if (name === 'roster') await loadRosterPanel();
   else if (name === 'accounts') await loadAccounts();
   else if (name === 'settings') renderSettings();
-  else if (name === 'import') { const box = adminEl('import-panel'); box.innerHTML = importPanelHTML(false); bindImportForm(box); }
+  else if (name === 'import') { const box = adminEl('import-panel'); box.innerHTML = importPanelHTML(false); bindImportForm(box); await renderBackups(); }
   else await loadHistory();
 }
 /** Открыть панель управления на нужной вкладке. */
@@ -257,3 +257,32 @@ adminEl('invite-copy').onclick = () => perform(adminEl('invite-copy'), async () 
   try { await navigator.clipboard.writeText(input.value); note('Ссылка скопирована.'); } catch { note('Ссылка выделена. Скопируйте её вручную.'); }
 });
 if (!INVITES_ENABLED && !DEMO_MODE) adminEl('issue-invite').hidden = true;
+
+/* Добавление списка учеников: по одному на строку. */
+adminEl('student-bulk').onsubmit = event => {
+  event.preventDefault();
+  const form = event.currentTarget, group = groupValue();
+  const have = new Set(studentsForGroup.filter(x => x.active).map(x => personName(x.name).key));
+  const seen = new Set(), names = [];
+  for (const line of form.elements.names.value.split(/\r?\n/)) {
+    const name = line.replace(/^\s*\d+[.)]?\s*/, '').replace(/\t+/g, ' ').replace(/\s+/g, ' ').trim();
+    if (name.length < 2) continue;
+    const key = personName(name).key;
+    if (have.has(key) || seen.has(key)) continue;
+    seen.add(key); names.push(name);
+  }
+  perform(form.querySelector('button'), async () => {
+    if (!group) throw new Error('Сначала выберите класс или группу.');
+    if (!names.length) throw new Error('Новых учеников в списке нет.');
+    if (!window.confirm('Добавить в «' + group + '» учеников: ' + names.length + '?\n\n' + names.slice(0, 12).join('\n') + (names.length > 12 ? '\n…' : ''))) return;
+    let done = 0;
+    for (const name of names) {
+      note('Добавляем: ' + (done + 1) + ' из ' + names.length + '…');
+      await callJournal('masters_roster_edit', { group_name: group, student_name: name, task: 'add' });
+      done++;
+    }
+    form.reset();
+    await refreshRoster(); renderAll(); await loadRosterPanel();
+    note('Добавлено в «' + group + '»: ' + done + ' ' + plural(done, 'ученик', 'ученика', 'учеников') + '.');
+  });
+};

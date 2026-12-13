@@ -182,8 +182,54 @@ function renderKpis(s) {
 
 function confirmButton(s, j) {
   const done = lessonDone(s, j), date = s.dates[j];
-  return `<button class="confirm ${done ? 'on' : ''}" data-confirm="${j}" aria-label="${done ? 'Отменить подтверждение' : 'Подтвердить занятие'} ${formatDate(date)}">${done ? '<svg><use href="#i-check"/></svg>Проведён' : 'Подтвердить'}</button>`;
+  return `<button class="confirm ${done ? 'on' : ''}" data-confirm="${j}" aria-label="${done ? 'Отменить подтверждение' : 'Подтвердить занятие'} ${formatDate(date)}">${done ? '<svg><use href="#i-check"/></svg>Проведён' : 'Подтвердить'}</button>`
+    + (done || !s.students.length ? '' : `<button class="except-btn" data-except="${j}" aria-label="Все пришли, кроме… ${formatDate(date)}">Все, кроме…</button>`);
 }
+
+/* ---------- «Все пришли, кроме…»: подтвердить урок и сразу отметить отсутствующих ---------- */
+const EXCEPT_REASONS = [['НП', 'не было, без причины'], ['УП', 'не было, есть причина'], ['оп', 'опоздал(а)']];
+let exceptState = null;
+function openExcept(s, j) {
+  exceptState = { sheet: s, j, picked: new Map() };
+  $('#except-date').textContent = formatDate(s.dates[j], { weekday: 'long', day: 'numeric', month: 'long' }) + ' · ' + s.subject + ' · ' + groupKey(s);
+  renderExcept();
+  $('#except-dialog').showModal();
+}
+function renderExcept() {
+  const { sheet, picked } = exceptState;
+  $('#except-list').innerHTML = [...sheet.students].sort((a, b) => byName(a.name, b.name)).map(st => {
+    const code = picked.get(st.row);
+    return `<div class="except-row ${code ? 'picked' : ''}">
+      <button type="button" class="except-name" data-except-row="${st.row}" aria-pressed="${!!code}"><span class="avatar">${escapeHTML(initials(st.name))}</span>${escapeHTML(displayName(st.name))}</button>
+      ${code ? `<div class="except-reasons">${EXCEPT_REASONS.map(([c, label]) => `<button type="button" class="quick ${c === code ? markKind(c) + ' on' : ''}" data-except-code="${c}" data-row="${st.row}" title="${label}">${c}</button>`).join('')}</div>` : '<span class="muted small">был(а)</span>'}
+    </div>`;
+  }).join('');
+  const n = picked.size;
+  $('#except-apply').textContent = n ? 'Подтвердить урок · отсутствуют: ' + [...picked.values()].filter(c => c !== 'оп').length + (picked.size !== [...picked.values()].filter(c => c !== 'оп').length ? ', опоздали: ' + [...picked.values()].filter(c => c === 'оп').length : '') : 'Подтвердить урок · все были';
+}
+$('#except-list').addEventListener('click', event => {
+  const row = event.target.closest('[data-except-row]'), reason = event.target.closest('[data-except-code]');
+  if (reason) { exceptState.picked.set(Number(reason.dataset.row), reason.dataset.exceptCode); renderExcept(); return; }
+  if (row) {
+    const r = Number(row.dataset.exceptRow);
+    if (exceptState.picked.has(r)) exceptState.picked.delete(r); else exceptState.picked.set(r, 'НП');
+    renderExcept();
+  }
+});
+$('[data-except-cancel]').onclick = () => $('#except-dialog').close();
+$('#except-apply').onclick = () => {
+  const { sheet: s, j, picked } = exceptState;
+  const snapshots = [snapshotCell(s, column(j + 2) + '3')];
+  for (const row of picked.keys()) snapshots.push(snapshotCell(s, column(j + 2) + row));
+  if (!lessonDone(s, j)) patch(s, column(j + 2) + '3', 'Да');
+  for (const [row, code] of picked) patch(s, column(j + 2) + row, code);
+  focusDay(s, j);
+  $('#except-dialog').close();
+  renderAll();
+  toast('Урок подтверждён' + (picked.size ? '. Отмечено: ' + picked.size : ', все были') + '.', {
+    label: 'Отменить', run: () => { snapshots.reverse().forEach(restoreCell); renderAll(); },
+  });
+};
 function markButton(s, student, j, extraClass = '') {
   const value = markValue(s, student, j);
   return `<button class="mark ${markKind(value)} ${extraClass}" data-row="${student.row}" data-index="${j}" title="${escapeHTML(value || 'Поставить отметку')}" aria-label="${escapeHTML(displayName(student.name))}, ${formatDate(s.dates[j])}, ${escapeHTML(value || 'нет отметки')}">${escapeHTML(value || '—')}</button>`;
@@ -262,6 +308,10 @@ function openMark(row, index) {
   $('#mark-date').textContent = formatDate(app.day, { weekday: 'long', day: 'numeric', month: 'long' }) + ' · ' + s.subject;
   const value = markValue(s, student, index);
   $('#custom-mark').value = value;
+  const history = $('#mark-history');
+  history.open = false;
+  history.dataset.key = patchTarget(s, column(index + 2) + row);
+  $('#mark-history-list').textContent = 'Загружаем…';
   $('#mark-options').innerHTML = MARK_CODES.map(([code, label]) => `<button type="button" class="option ${markKind(code)} ${value === code ? 'on' : ''}" data-code="${code}"><strong>${code}</strong><small>${label}</small></button>`).join('');
   $('#mark-dialog').showModal();
 }
@@ -286,6 +336,7 @@ document.addEventListener('click', event => {
   const s = currentSheet();
   if (target.dataset.day && s) { focusDay(s, s.dates.indexOf(target.dataset.day)); renderAll(); return; }
   if (target.dataset.confirm && s) { toggleConfirm(s, Number(target.dataset.confirm)); return; }
+  if (target.dataset.except && s) { openExcept(s, Number(target.dataset.except)); return; }
   if (target.dataset.quick && s) {
     const row = Number(target.dataset.row), student = s.students.find(p => p.row === row), j = s.dates.indexOf(app.day);
     if (markValue(s, student, j) === target.dataset.quick) return;
@@ -352,3 +403,17 @@ $('#picker-dialog').addEventListener('click', event => { if (event.target.closes
 $$('dialog').forEach(dialog => dialog.addEventListener('click', event => {
   if (event.target === dialog) dialog.close();
 }));
+
+$('#mark-history').addEventListener('toggle', async event => {
+  const box = event.currentTarget;
+  if (!box.open) return;
+  const list = $('#mark-history-list'), key = box.dataset.key;
+  try {
+    const items = await callJournal('cell_history', { p_key: key });
+    if (box.dataset.key !== key) return;
+    list.innerHTML = items.length ? items.map(i => `<div class="history-item"><b>${escapeHTML(i.deleted ? 'вернули исходную' : (i.value || '—'))}</b> · ${escapeHTML(new Date(i.created_at).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }))} · ${escapeHTML(i.who)}</div>`).join('')
+      : 'Эту клетку в журнале ещё не меняли — значение из исходной книги Excel.';
+  } catch (error) {
+    list.textContent = /cell_history|function|schema cache/i.test(error.message) ? 'История появится после обновления базы.' : 'Не удалось загрузить историю.';
+  }
+});

@@ -53,16 +53,25 @@ const SECTION_OF = { primary: 'Начальная школа', class: 'Клас�
  */
 const seriesKey = sheet => [sheet.kind, sheet.cls, sheet.exam || '', sheet.subject].join('|');
 const weekdayOf = iso => isoDate(iso).getUTCDay();
+/** Расписание, которое указали учителя: ключ предмета → дни недели (1 = пн … 6 = сб). */
+let lessonSchedule = {};
+async function loadSchedule() {
+  try { lessonSchedule = (await callJournal('schedule_list')) || {}; } catch { lessonSchedule = {}; }
+}
+/** Дни недели предмета: указанные учителем, а если не указаны — угаданные по подтверждённым урокам. */
 function lessonWeekdays() {
   const days = new Map();
   for (const sheet of app.journals) {
     if (sheet.kind === 'primarySubject') continue;
     const key = seriesKey(sheet);
     if (!days.has(key)) days.set(key, new Set());
+    if (lessonSchedule[key]) continue;
     sheet.dates.forEach((date, j) => { if (lessonDone(sheet, j)) days.get(key).add(weekdayOf(date)); });
   }
+  for (const [key, list] of Object.entries(lessonSchedule)) if (days.has(key)) days.set(key, new Set(list.map(Number)));
   return days;
 }
+const scheduleIsSet = sheet => Object.hasOwn(lessonSchedule, seriesKey(sheet));
 /** Прошедшие уроки по расписанию предмета, которые никто не подтвердил. */
 function expectedUnconfirmed(sheet, from, today, days = lessonWeekdays()) {
   const week = days.get(seriesKey(sheet));
@@ -84,7 +93,7 @@ function lessonBacklog(days = 14) {
     if (!groups.has(key)) groups.set(key, { group: key, kind: sheet.kind, missing: [], silent: [], lastDone: '' });
     const g = groups.get(key);
     sheet.dates.forEach((date, j) => { if (date < today && date > g.lastDone && lessonDone(sheet, j)) g.lastDone = date; });
-    if (!schedule.get(seriesKey(sheet))?.size) { g.silent.push(sheet.subject); continue; }
+    if (!schedule.get(seriesKey(sheet))?.size) { if (!scheduleIsSet(sheet)) g.silent.push(sheet.subject); continue; }
     for (const j of expectedUnconfirmed(sheet, from, today, schedule)) g.missing.push({ sheet, j, date: sheet.dates[j] });
   }
   for (const g of groups.values()) g.silent = [...new Set(g.silent)].sort(sortRu);
@@ -329,7 +338,7 @@ async function renderSummary() {
     <div class="admin-grid">
       <section class="card admin-card wide" id="backlog-card">
         <div class="card-title"><h3>Кто не заполнил журнал</h3><span class="muted small">последние 14 дней, без каникул</span></div>
-        <p class="muted small">Расписание предмета журнал узнаёт сам — по дням, когда урок уже подтверждали. «Ни разу не отмечали» — предметы без единого подтверждённого урока.${silentTotal ? ' Таких предметов: ' + silentTotal + '.' : ''}</p>
+        <p class="muted small">Считается по расписанию, которое учителя указали в «Моём кабинете»; где не указано — по дням, когда урок уже подтверждали. «Ни разу не отмечали» — предметы без расписания и без единого подтверждённого урока.${silentTotal ? ' Таких предметов: ' + silentTotal + '.' : ''}</p>
         ${lagging.length ? `<div class="table-scroll"><table class="admin-table">
           <thead><tr><th>Класс или группа</th><th>Кто ведёт</th><th>Не подтверждено</th><th>Последний подтверждённый урок</th><th></th></tr></thead>
           <tbody>${lagging.slice(0, 15).map(g => {
@@ -451,7 +460,19 @@ function renderSettings() {
       <button type="button" class="btn" id="settings-reset">Вернуть как было по умолчанию</button>
       <button class="btn btn-primary">Сохранить настройки</button>
     </div>
-  </form>`;
+  </form>
+  <section class="card admin-card" id="admin-schedule">
+    <h3>Расписание уроков</h3>
+    <p class="muted small">Учителя отмечают дни своих уроков в «Моём кабинете». Здесь можно указать расписание за любой класс или группу.</p>
+    <label class="field">Класс или группа<select id="schedule-group"><option value="">— выберите —</option>${Object.entries(allGroups()).filter(([k]) => k !== 'subject').map(([kind, list]) => `<optgroup label="${escapeHTML(SECTION_OF[kind])}">${list.map(g => `<option>${escapeHTML(g)}</option>`).join('')}</optgroup>`).join('')}</select></label>
+    <div id="schedule-box"></div>
+  </section>`;
+  const scheduleGroup = box.querySelector('#schedule-group'), scheduleBox = box.querySelector('#schedule-box');
+  scheduleGroup.onchange = () => {
+    const group = scheduleGroup.value;
+    scheduleBox.innerHTML = group ? scheduleEditorHTML(scheduleSeries(app.journals.filter(sh => assignKey(sh) === group))) : '';
+  };
+  bindScheduleEditor(scheduleBox, (text, isError) => note((isError ? '' : '') + text), () => scheduleGroup.onchange());
   const form = box.querySelector('#settings-form');
   box.querySelector('#holiday-add').onclick = () => {
     box.querySelector('#holiday-list').insertAdjacentHTML('beforeend', holidayRow({ from: localToday(), to: localToday(), title: '' }));
@@ -607,9 +628,38 @@ $('#notif-list').addEventListener('click', event => {
 });
 
 /** Запуск после загрузки журнала. */
-function startNotifications() {
+async function startNotifications() {
+  await loadSchedule();
   refreshReminders();
   pollNotifications();
   setInterval(() => { if (!document.hidden) pollNotifications(); }, 60000);
   setInterval(refreshReminders, 10 * 60000);
 }
+
+/* ---------- Резервные копии ---------- */
+async function renderBackups() {
+  const panel = adminEl('import-panel');
+  let box = panel.querySelector('#backups');
+  if (!box) { box = document.createElement('section'); box.id = 'backups'; box.className = 'backups'; panel.append(box); }
+  let list = [];
+  try { list = await callJournal('backups_list'); }
+  catch (error) {
+    box.innerHTML = '<h3>Резервные копии</h3><p class="muted">Появятся после обновления базы.</p>';
+    return;
+  }
+  box.innerHTML = `<h3>Резервные копии</h3>
+    <p class="muted small">Каждое воскресенье в 23:00 журнал сам сохраняет копию всех отметок, списков учеников и работы кураторов (хранятся последние 26). Любую копию можно скачать как Excel — в том виде, как журнал был в тот день.</p>
+    <button type="button" class="btn" data-backup-now>Сделать копию сейчас</button>
+    <div class="manage-list">${list.map(b => `<div class="manage-row"><div class="manage-text"><strong>${escapeHTML(new Date(b.created_at).toLocaleString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }))}</strong>
+      <small>${escapeHTML(b.made_by === 'авто' ? 'автоматически' : b.made_by)} · отметок: ${b.marks}${b.fingerprint && b.fingerprint !== app.fingerprint ? ' · сделана до последней загрузки книги' : ''}</small></div>
+      <div class="manage-actions"><button type="button" class="btn" data-backup-get="${b.id}">Скачать Excel</button></div></div>`).join('') || '<p class="muted">Копий пока нет.</p>'}</div>`;
+}
+adminEl('import-panel').addEventListener('click', event => {
+  const now = event.target.closest('[data-backup-now]'), get = event.target.closest('[data-backup-get]');
+  if (now) perform(now, async () => { await callJournal('backup_now'); await renderBackups(); note('Резервная копия создана.'); });
+  if (get) perform(get, async () => {
+    const snapshot = await callJournal('backup_get', { p_id: Number(get.dataset.backupGet) });
+    if (!snapshot) throw new Error('Копия не найдена.');
+    await exportWorkbook({ snapshot });
+  });
+});

@@ -168,6 +168,11 @@ function caseCard(c) {
     <p class="case-reason"><svg><use href="#i-alert"/></svg>${escapeHTML(c.reason)}</p>
     ${c.note || c.contact_method ? `<p class="case-note">${c.contact_method ? `<b>${escapeHTML(c.contact_method)}.</b> ` : ''}${escapeHTML(c.note || '')}</p>` : ''}
     ${updated ? `<p class="muted small">Обновлено ${escapeHTML(updated)}</p>` : ''}
+    ${caseHistoryHTML(c)}
+    ${curators.message === String(c.id) ? `<div class="parent-message">
+        <label class="field">Сообщение родителям — можно поправить перед отправкой<textarea rows="9" data-message-text>${escapeHTML(parentMessage(c))}</textarea></label>
+        <div class="sheet-actions"><button type="button" class="btn" data-message-close>Закрыть</button><button type="button" class="btn btn-primary" data-message-copy>Скопировать</button></div>
+      </div>` : ''}
     ${open ? `<form class="case-form" data-case-form="${escapeHTML(c.id)}">
         <div class="segmented wide" role="group" aria-label="Результат">${CASE_STATUSES.map(([k, label]) => `<button type="button" data-set-status="${k}" aria-pressed="${c.status === k}">${label}</button>`).join('')}</div>
         <div class="control-row">
@@ -176,8 +181,61 @@ function caseCard(c) {
         <label class="field">О чём договорились<textarea name="note" rows="3" maxlength="1000" placeholder="Например: мама знает о пропусках, обещала контролировать подключение к урокам">${escapeHTML(c.note || '')}</textarea></label>
         <input type="hidden" name="status" value="${escapeHTML(c.status)}">
         <div class="sheet-actions"><button type="button" class="btn" data-case-close>Отмена</button><button class="btn btn-primary">Сохранить</button></div>
-      </form>` : `<div class="case-actions"><button class="btn ${c.status === 'new' ? 'btn-accent' : ''}" data-case-open="${escapeHTML(c.id)}">${c.status === 'new' ? 'Отметить разговор с родителями' : 'Изменить'}</button></div>`}
+      </form>` : `<div class="case-actions"><button class="btn" data-case-message="${escapeHTML(c.id)}">Сообщение родителям</button><button class="btn ${c.status === 'new' ? 'btn-accent' : ''}" data-case-open="${escapeHTML(c.id)}">${c.status === 'new' ? 'Отметить разговор с родителями' : 'Изменить'}</button></div>`}
   </article>`;
+}
+
+/* ---------- История разговоров и сообщение родителям ---------- */
+const weekRange = start => {
+  const end = isoDate(start); end.setUTCDate(end.getUTCDate() + 6);
+  return formatDate(start, { day: 'numeric', month: 'long' }) + ' – ' + formatDate(end.toISOString().slice(0, 10), { day: 'numeric', month: 'long' });
+};
+/** Прошлые недели этого ученика: что было и о чём договорились. */
+function caseHistoryHTML(c) {
+  const key = personName(c.student_name).key;
+  const past = curators.cases.filter(x => x !== c && personName(x.student_name).key === key && x.week_start < c.week_start)
+    .sort((a, b) => b.week_start.localeCompare(a.week_start));
+  if (!past.length) return '';
+  return `<details class="case-history"><summary>Раньше: ${past.length} ${plural(past.length, 'неделя', 'недели', 'недель')} в списке</summary>
+    ${past.map(x => `<div class="history-item"><b>${escapeHTML(weekRange(x.week_start))}</b> · ${escapeHTML(statusLabel(x.status))}${x.contact_method ? ' · ' + escapeHTML(x.contact_method) : ''}
+      <br><span class="muted">${escapeHTML(x.reason)}</span>${x.note ? `<br>«${escapeHTML(x.note)}»` : ''}</div>`).join('')}
+  </details>`;
+}
+/** Пропуски и замечания ученика за неделю случая — по журналу. */
+function weekDetails(c) {
+  const from = c.week_start, to = (() => { const d = isoDate(from); d.setUTCDate(d.getUTCDate() + 6); return d.toISOString().slice(0, 10); })();
+  const key = personName(c.student_name).key, items = [];
+  // Для начальной школы берём листы предметов (с названиями уроков), а дневной лист — только если предметов нет.
+  let sheets = app.journals.filter(s => groupKey(s) === c.group_name && s.kind === (c.kind === 'primary' ? 'primarySubject' : c.kind));
+  if (c.kind === 'primary' && !sheets.length) sheets = app.journals.filter(s => groupKey(s) === c.group_name && s.kind === 'primary');
+  for (const sheet of sheets) {
+    const student = sheet.students.find(st => personName(st.name).key === key);
+    if (!student) continue;
+    sheet.dates.forEach((date, j) => {
+      if (date < from || date > to || !lessonDone(sheet, j)) return;
+      const value = markValue(sheet, student, j);
+      if (!value || value === 'П') return;
+      items.push({ date, subject: sheet.kind === 'primary' ? '' : sheet.subject, value });
+    });
+  }
+  return items.sort((a, b) => a.date.localeCompare(b.date) || sortRu(a.subject, b.subject));
+}
+function parentMessage(c) {
+  const name = personName(c.student_name).display;
+  const items = weekDetails(c);
+  const line = list => list.map(i => formatDate(i.date, { day: 'numeric', month: 'long' }) + (i.subject ? ' — ' + i.subject.toLowerCase() : '') + (['НП', 'УП'].includes(i.value) ? '' : ' (' + i.value + ')')).join('; ');
+  const np = items.filter(i => i.value === 'НП'), up = items.filter(i => i.value === 'УП'), other = items.filter(i => !['НП', 'УП'].includes(i.value));
+  const me = staffProfile?.full_name ? personName(staffProfile.full_name).display : '';
+  return [
+    'Здравствуйте!',
+    'Пишу из школы «СОтворчество» о посещаемости: ' + name + ' (' + curatorGroupLabel(c.kind, c.group_name) + ').',
+    'За неделю ' + weekRange(c.week_start) + ' журнал показывает: ' + c.reason + '.',
+    np.length ? 'Пропуски без уважительной причины: ' + line(np) + '.' : '',
+    up.length ? 'Пропуски по уважительной причине: ' + line(up) + '.' : '',
+    other.length ? 'Опоздания и замечания: ' + line(other) + '.' : '',
+    'Подскажите, пожалуйста, всё ли в порядке? Если у пропусков была уважительная причина, напишите нам — мы исправим отметку.',
+    'С уважением' + (me ? ', ' + me : '') + '.',
+  ].filter(Boolean).join('\n');
 }
 
 async function saveCase(id, form) {
@@ -211,7 +269,13 @@ $('#curators-view').addEventListener('click', event => {
     curators.week = weeks[Number(b.dataset.cweek)] || curators.week; curators.open = null; renderCurators();
   } else if (b.dataset.cstatus) { curators.status = b.dataset.cstatus; renderCurators(); }
   else if (b.dataset.csection) { curators.group = curators.group === 'sec:' + b.dataset.csection ? '' : 'sec:' + b.dataset.csection; renderCurators(); }
-  else if (b.dataset.caseOpen) { curators.open = b.dataset.caseOpen; renderCurators(); }
+  else if (b.dataset.caseOpen) { curators.open = b.dataset.caseOpen; curators.message = null; renderCurators(); }
+  else if (b.dataset.caseMessage) { curators.message = b.dataset.caseMessage; curators.open = null; renderCurators(); }
+  else if (b.hasAttribute('data-message-close')) { curators.message = null; renderCurators(); }
+  else if (b.hasAttribute('data-message-copy')) {
+    const text = b.closest('.parent-message').querySelector('[data-message-text]').value;
+    navigator.clipboard.writeText(text).then(() => toast('Сообщение скопировано — вставьте его в мессенджер или почту.'), () => toast('Не удалось скопировать — выделите текст и скопируйте вручную.'));
+  }
   else if (b.hasAttribute('data-case-close')) { curators.open = null; renderCurators(); }
   else if (b.dataset.setStatus) {
     const form = b.closest('form');
