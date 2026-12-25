@@ -6,7 +6,11 @@ async function start() {
     if (!await openStaffSession()) return;
     const snapshot = await callJournal('attendance_state');
     if (!DEMO_MODE && !snapshot.fingerprint) { showEmptyJournal(); return; }
+    onDownloadProgress = (got, total) => {
+      $('#load-description').textContent = 'Загружаем журнал… ' + (total > got ? Math.round(got / total * 100) + '%' : Math.round(got / 1024) + ' КБ');
+    };
     const state = { ...await (await loadAsset('journal')).json(), ...snapshot };
+    onDownloadProgress = null;
     app.journals = state.journals;
     app.patches = state.patches;
     app.fingerprint = state.fingerprint;
@@ -38,14 +42,16 @@ async function start() {
     maybeStartTour();
     syncCuratorCases().then(() => { if (app.view === 'curators') renderCurators(); }).catch(error => console.warn('Кураторы:', error));
     flushChanges();
-    setInterval(() => { if (!document.hidden) pollChanges(); }, 5000);
+    // Через посредника проверяем изменения реже — раз в 20 секунд: у него платный счётчик запросов.
+    let tick = 0;
+    setInterval(() => { if (!document.hidden && !(useRelay && ++tick % 4)) pollChanges(); }, 5000);
     window.addEventListener('online', () => { flushChanges(); pollChanges(); });
   } catch (error) {
     console.error(error);
     $('#load-title').textContent = 'Не удалось открыть журнал';
     $('#load-description').textContent = error.message;
     $('#retry-load').hidden = false;
-    toast(error.message);
+    $$('[data-exit]').forEach(el => { el.hidden = false; });
   }
 }
 

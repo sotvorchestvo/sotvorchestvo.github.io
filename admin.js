@@ -54,9 +54,12 @@ const SECTION_OF = { primary: 'Начальная школа', class: 'Клас�
 const seriesKey = sheet => [sheet.kind, sheet.cls, sheet.exam || '', sheet.subject].join('|');
 const weekdayOf = iso => isoDate(iso).getUTCDay();
 /** Расписание, которое указали учителя: ключ предмета → дни недели (1 = пн … 6 = сб). */
-let lessonSchedule = {};
+let lessonSchedule = {}, scheduleLoaded = false;
 async function loadSchedule() {
-  try { lessonSchedule = (await callJournal('schedule_list')) || {}; } catch { lessonSchedule = {}; }
+  // При обрыве связи оставляем то, что уже загружено: иначе на экране вместо сохранённых дней появлялись угаданные.
+  try { lessonSchedule = (await callJournal('schedule_list')) || {}; scheduleLoaded = true; }
+  catch (error) { if (/schedule_list|schema cache/i.test(error.message)) scheduleLoaded = true; }
+  return scheduleLoaded;
 }
 /** Дни недели предмета: указанные учителем, а если не указаны — угаданные по подтверждённым урокам. */
 function lessonWeekdays() {
@@ -101,11 +104,10 @@ function lessonBacklog(days = 14) {
 }
 /** Все классы и группы журнала по разделам — для назначения учителям. */
 function allGroups() {
-  const result = { subject: new Set(), primary: new Set(), class: new Set(), exam: new Set() };
+  const result = { primary: new Set(), class: new Set(), exam: new Set() };
   for (const sheet of app.journals) {
     if (!result[sheet.kind] || sheet.training) continue;
     result[sheet.kind].add(assignKey(sheet));
-    if (sheet.kind === 'class') result.subject.add(SUBJECT_PREFIX + sheet.subject);
   }
   return Object.fromEntries(Object.entries(result).map(([k, v]) => [k, [...v].sort(sortRu)]));
 }
@@ -114,11 +116,11 @@ function openGroup(key) {
     || app.journals.find(s => s.kind !== 'primarySubject' && assignKey(s) === key);
   if (!sheet) { setView('journal'); return; }
   Object.assign(app, { kind: sheet.kind, quarter: sheet.quarter, group: groupKey(sheet), journal: sheet.id, view: 'journal', allClasses: true });
-  const subjects = new Set(mySubjects());
+  const keys = staffKeys();
   const missing = (lessonBacklog(31).find(g => g.group === key)?.missing || []).filter(m => m.sheet.quarter === sheet.quarter);
-  const unconfirmed = missing.find(m => subjects.has(m.sheet.subject)) || missing[0];
+  const unconfirmed = missing.find(m => ownsSheet(m.sheet, keys)) || missing[0];
   if (unconfirmed) { app.journal = unconfirmed.sheet.id; app.day = unconfirmed.date; }
-  app.allClasses = !subjects.has(sheetById(app.journal).subject) && !staffGroups().includes(groupKey(sheet));
+  app.allClasses = !ownsSheet(sheetById(app.journal), keys);
   selectJournal(true);
   window.scrollTo({ top: 0 });
 }
@@ -135,7 +137,7 @@ function seenText(iso) {
 const daysSince = iso => (iso ? (Date.now() - new Date(iso)) / 864e5 : Infinity);
 
 /* ---------- Сотрудники ---------- */
-const staffState = { list: [], filter: 'all', query: '', editing: null };
+const staffState = { list: [], filter: 'all', query: '', editing: null, draft: null, open: new Set() };
 
 async function fetchAccounts() {
   staffState.list = await callJournal('masters_account_list');
@@ -148,8 +150,8 @@ function updateAdminBadge() {
 }
 /** Кто ведёт класс: закреплённые за классом и учителя-предметники (subjects — предметы этого класса). */
 function teachersOf(group, subjects = []) {
-  const keys = new Set([group, ...subjects.map(x => SUBJECT_PREFIX + x)]);
-  return staffState.list.filter(p => p.status === 'active' && (p.groups || []).some(k => keys.has(k)));
+  const keys = new Set([group, ...subjects.flatMap(x => [SUBJECT_PREFIX + x, pairKey(group, x)])]);
+  return staffState.list.filter(p => p.status === 'active' && effectiveKeys(p.groups).some(k => keys.has(k)));
 }
 
 async function loadAccounts() {
@@ -190,10 +192,10 @@ function staffCard(p) {
     </div>
     <div class="staff-groups">
       <span class="muted">Классы:</span>
-      ${groups.length ? groups.map(g => `<span class="chip small">${escapeHTML(g)}</span>`).join('') : '<span class="muted">не назначены</span>'}
+      ${groups.length ? assignmentChips(groups) : '<span class="muted">не назначены</span>'}
       <button type="button" class="text-btn" data-staff="groups">${editing ? 'Скрыть' : groups.length ? 'Изменить классы' : 'Назначить классы'}</button>
     </div>
-    ${editing ? groupEditor(groups) : ''}
+    ${editing ? groupEditor() : ''}
     <div class="staff-actions">
       ${self ? '' : `<label class="role-pick"><span>Роль</span><select data-staff="role" aria-label="Роль для ${escapeHTML(personLabel(p))}">${options}</select></label>
       <button type="button" class="btn btn-primary" data-staff="activate">${p.status === 'active' ? 'Сохранить роль' : 'Открыть доступ'}</button>
@@ -206,26 +208,26 @@ function staffCard(p) {
   </article>`;
 }
 
-function groupEditor(selected) {
-  const chosen = new Set(selected), all = allGroups();
-  const stale = selected.filter(g => !Object.values(all).some(list => list.includes(g)));
-  const block = (title, list) => (list.length ? `<fieldset><legend>${title}</legend>${list.map(g => `<label class="check"><input type="checkbox" value="${escapeHTML(g)}" ${chosen.has(g) ? 'checked' : ''}><span>${escapeHTML(g)}</span></label>`).join('')}</fieldset>` : '');
-  return `<div class="group-editor">
-    <p class="muted small">Учителю-предметнику отметьте его предмет: в журнале у него сразу откроется этот предмет, и он будет выбирать только класс. Классному руководителю или учителю начальной школы — его классы. Напоминания о незаполненных уроках придут именно ему.</p>
-    ${block('Предметы — во всех классах 5–11 (для учителей-предметников)', all.subject)}
-    ${block(SECTION_OF.primary, all.primary)}${block(SECTION_OF.class, all.class)}${block(SECTION_OF.exam, all.exam)}${block('Прежние', stale)}
-    <div class="sheet-actions"><button type="button" class="btn" data-staff="groups">Отмена</button><button type="button" class="btn btn-primary" data-staff="save-groups">Сохранить классы</button></div>
-  </div>`;
+function groupEditor() {
+  return `<p class="muted small">Отметьте, что именно ведёт сотрудник. В журнале у него сразу откроются эти классы и предметы, а напоминания о незаполненных уроках придут ему.</p>
+    ${assignmentEditorHTML(staffState.draft, staffState.open)}
+    <div class="sheet-actions"><button type="button" class="btn" data-staff="groups">Отмена</button><button type="button" class="btn btn-primary" data-staff="save-groups">Сохранить классы</button></div>`;
 }
 
 async function staffAction(button) {
   const card = button.closest('[data-user]'), id = card.dataset.user, p = staffState.list.find(x => x.user_id === id);
   const action = button.dataset.staff, role = card.querySelector('[data-staff="role"]')?.value;
-  if (action === 'groups') { staffState.editing = staffState.editing === id ? null : id; renderAccounts(); return; }
+  if (action === 'groups') {
+    staffState.editing = staffState.editing === id ? null : id;
+    staffState.draft = staffState.editing ? assignmentDraft(p.groups) : null;
+    staffState.open = new Set();
+    renderAccounts();
+    return;
+  }
   if (action === 'save-groups') {
-    const groups = [...card.querySelectorAll('.group-editor input:checked')].map(i => i.value);
+    const groups = [...staffState.draft].sort(sortRu);
     await callJournal('teacher_groups_set', { target_user: id, p_groups: groups });
-    staffState.editing = null;
+    staffState.editing = null; staffState.draft = null;
     if (id === staffId) staffProfile.groups = groups;
     await loadAccounts();
     note('Классы сохранены: ' + personLabel(p) + '.');
@@ -266,6 +268,7 @@ adminEl('manage-accounts').addEventListener('click', event => {
   const button = event.target.closest('[data-staff]');
   if (button && button.tagName === 'BUTTON') perform(button, () => staffAction(button));
 });
+trackAssignments(adminEl('manage-accounts'), () => staffState.draft, { add: s => staffState.open.add(s), delete: s => staffState.open.delete(s) });
 adminEl('staff-search').oninput = event => { staffState.query = event.target.value; renderAccounts(); };
 $$('#staff-filter [data-filter]').forEach(b => { b.onclick = () => { staffState.filter = b.dataset.filter; renderAccounts(); }; });
 adminEl('approve-all').onclick = event => perform(event.currentTarget, async () => {
@@ -464,7 +467,7 @@ function renderSettings() {
   <section class="card admin-card" id="admin-schedule">
     <h3>Расписание уроков</h3>
     <p class="muted small">Учителя отмечают дни своих уроков в «Моём кабинете». Здесь можно указать расписание за любой класс или группу.</p>
-    <label class="field">Класс или группа<select id="schedule-group"><option value="">— выберите —</option>${Object.entries(allGroups()).filter(([k]) => k !== 'subject').map(([kind, list]) => `<optgroup label="${escapeHTML(SECTION_OF[kind])}">${list.map(g => `<option>${escapeHTML(g)}</option>`).join('')}</optgroup>`).join('')}</select></label>
+    <label class="field">Класс или группа<select id="schedule-group"><option value="">— выберите —</option>${Object.entries(allGroups()).map(([kind, list]) => `<optgroup label="${escapeHTML(SECTION_OF[kind])}">${list.map(g => `<option>${escapeHTML(g)}</option>`).join('')}</optgroup>`).join('')}</select></label>
     <div id="schedule-box"></div>
   </section>`;
   const scheduleGroup = box.querySelector('#schedule-group'), scheduleBox = box.querySelector('#schedule-box');
@@ -517,10 +520,10 @@ const seenKey = () => 'masters-reminder-seen:' + staffId;
 
 /** Незаполненные уроки сотрудника: в закреплённых классах и по его предметам. */
 function myBacklog(days) {
-  const mine = new Set(staffGroups()), subjects = new Set(mySubjects());
-  if (!mine.size) return [];
+  const keys = staffKeys();
+  if (!keys.length) return [];
   return lessonBacklog(days)
-    .map(g => ({ ...g, missing: mine.has(g.group) ? g.missing : g.missing.filter(m => m.sheet.kind === 'class' && subjects.has(m.sheet.subject)) }))
+    .map(g => ({ ...g, missing: g.missing.filter(m => ownsSheet(m.sheet, keys)) }))
     .filter(g => g.missing.length);
 }
 

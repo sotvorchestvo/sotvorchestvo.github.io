@@ -789,3 +789,14 @@ dialog#except-dialog { width: min(560px, calc(100vw - 24px)); }
 .bulk-add summary { cursor: pointer; font-weight: 600; color: var(--accent-text); padding: 8px 0; }
 .report-periods { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; }
 dialog#report-dialog { width: min(480px, calc(100vw - 24px)); }
+.group-editor .subjects { flex-direction: column; flex-wrap: nowrap; }
+.subject-pick { width: 100%; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); }
+.group-editor > .subject-pick { margin-top: 12px; }
+.subject-pick.has { border-color: var(--accent); }
+.subject-pick summary { display: flex; align-items: center; justify-content: space-between; gap: 4px 14px; flex-wrap: wrap; min-height: 48px; padding: 8px 14px; cursor: pointer; font-size: 15px; list-style: none; }
+.subject-pick summary::-webkit-details-marker { display: none; }
+.subject-pick summary strong::before { content: '▸'; display: inline-block; width: 18px; color: var(--accent-text); }
+.subject-pick[open] summary strong::before { content: '▾'; }
+.subject-pick summary span { font-size: 13px; color: var(--muted); }
+.subject-pick.has summary span { color: var(--accent-text); font-weight: 700; }
+.class-pick { display: flex; flex-wrap: wrap; gap: 8px; padding: 2px 14px 14px; }

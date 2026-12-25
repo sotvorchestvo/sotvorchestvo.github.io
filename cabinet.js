@@ -4,7 +4,9 @@
  * мои классы и предметы (указываю сам), ФИО и пароль.
  */
 
-const cabinet = { editing: false };
+const cabinet = { editing: false, draft: null, open: new Set(), dirty: false };
+/** Сотрудник сейчас что-то выбирает или печатает — экран не перерисовываем. */
+const cabinetBusy = () => cabinet.editing || cabinet.dirty || Object.keys(scheduleDraft).length > 0;
 const cabinetEl = id => document.getElementById(id);
 const cabinetNote = (text, isError = false) => {
   const el = cabinetEl('cabinet-message');
@@ -15,23 +17,22 @@ const cabinetNote = (text, isError = false) => {
 async function cabPerform(button, operation) {
   button.disabled = true; cabinetNote('');
   try { await operation(); }
-  catch (error) { cabinetNote(/my_groups_set|function|schema cache/i.test(error.message) ? 'Эта функция заработает после обновления базы. Сообщите администратору.' : error.message, true); }
+  catch (error) { cabinetNote(/my_groups_set|schema cache/i.test(error.message) ? 'Эта функция заработает после обновления базы. Сообщите администратору.' : error.message, true); }
   finally { button.disabled = false; }
 }
 
 /** Открыть урок в журнале: нужный лист, нужный день. */
 function openLesson(sheet, date) {
   Object.assign(app, { kind: sheet.kind, quarter: sheet.quarter, group: groupKey(sheet), journal: sheet.id, day: date, view: 'journal' });
-  app.allClasses = !mySubjects().includes(sheet.subject) && !staffGroups().includes(groupKey(sheet));
+  app.allClasses = !ownsSheet(sheet, staffKeys());
   selectJournal(true);
   window.scrollTo({ top: 0 });
 }
 
 /** Листы, за которые отвечает сотрудник. */
 function mySheets() {
-  const mine = new Set(staffGroups()), subjects = new Set(mySubjects());
-  return app.journals.filter(s => s.kind !== 'primarySubject' && !s.training
-    && (mine.has(assignKey(s)) || (s.kind === 'class' && subjects.has(s.subject))));
+  const keys = staffKeys();
+  return app.journals.filter(s => s.kind !== 'primarySubject' && !s.training && ownsSheet(s, keys));
 }
 
 /** Сегодняшние уроки по расписанию предметов (дни недели, когда урок уже подтверждали). */
@@ -54,7 +55,15 @@ function lessonLabel(sheet) {
   return sheet.kind === 'primary' ? groupKey(sheet) + ' · весь день' : where;
 }
 
+/** Свежие классы и расписание с сервера (их мог поменять администратор или сам сотрудник с телефона). */
+async function refreshCabinet() {
+  const [profile] = await Promise.all([callJournal('masters_session_info').catch(() => null), loadSchedule()]);
+  if (profile?.groups && !cabinet.saving) staffProfile.groups = profile.groups;
+  if (app.view === 'cabinet' && !cabinetBusy()) renderCabinet();
+}
+
 function renderCabinet() {
+  cabinet.dirty = false;
   const box = cabinetEl('cabinet-body');
   const p = staffProfile || {};
   const name = p.full_name || '';
@@ -99,14 +108,14 @@ function renderCabinet() {
 
       <section class="card admin-card wide">
         <div class="card-title"><h3>Что я веду</h3><button type="button" class="text-btn" data-cab="edit-groups">${cabinet.editing ? 'Скрыть' : groups.length ? 'Изменить' : 'Указать'}</button></div>
-        <div class="staff-groups">${groups.length ? groups.map(g => `<span class="chip small">${escapeHTML(g)}</span>`).join('') : '<span class="muted">Пока ничего не указано.</span>'}</div>
-        ${cabinet.editing ? cabinetGroupEditor(groups) : ''}
+        <div class="staff-groups">${groups.length ? assignmentChips(groups) : '<span class="muted">Пока ничего не указано.</span>'}</div>
+        ${cabinet.editing ? cabinetGroupEditor() : ''}
       </section>
 
       ${groups.length ? `<section class="card admin-card wide" id="cabinet-schedule">
         <div class="card-title"><h3>Моё расписание</h3><span class="muted small">в какие дни недели идут ваши уроки</span></div>
         <p class="muted small">Отметьте дни один раз — и журнал точно будет знать, какие уроки вы ещё не заполнили. Нажмите на день, чтобы включить или выключить.</p>
-        ${scheduleEditorHTML(scheduleSeries(mySheets()))}
+        ${scheduleLoaded ? scheduleEditorHTML(scheduleSeries(mySheets()), sheet => teachesSheet(sheet, staffKeys())) : '<p class="muted">Загружаем ваше расписание…</p>'}
       </section>` : ''}
 
       <section class="card admin-card">
@@ -134,23 +143,16 @@ function renderCabinet() {
   box.querySelectorAll('[data-open-missing]').forEach(b => { b.onclick = () => { const m = missing[+b.dataset.openMissing]; openLesson(m.sheet, m.date); }; });
   bindCabinetForms(box);
   const scheduleBox = box.querySelector('#cabinet-schedule');
-  if (scheduleBox) bindScheduleEditor(scheduleBox, cabinetNote, () => setTimeout(renderCabinet, 50));
+  if (scheduleBox) bindScheduleEditor(scheduleBox, cabinetNote, renderCabinet);
   updateCabinetBadge();
 }
 
-function cabinetGroupEditor(selected) {
-  const chosen = new Set(selected), all = allGroups();
-  const stale = selected.filter(g => !Object.values(all).some(list => list.includes(g)));
-  const block = (title, hint, list) => (list.length ? `<fieldset><legend>${title}</legend>${hint ? `<p class="muted small">${hint}</p>` : ''}${list.map(g => `<label class="check"><input type="checkbox" value="${escapeHTML(g)}" ${chosen.has(g) ? 'checked' : ''}><span>${escapeHTML(g.startsWith(SUBJECT_PREFIX) ? g.slice(SUBJECT_PREFIX.length) : g)}</span></label>`).join('')}</fieldset>` : '');
-  return `<div class="group-editor">
-    ${block('Мой предмет в классах 5–11', 'Учителю-предметнику: отметьте предмет — журнал будет сразу открывать его, а вы выбираете класс.', all.subject)}
-    ${block('Мои классы в начальной школе', '', all.primary)}
-    ${block('Мои классы 5–11 (классное руководство или все предметы класса)', '', all.class)}
-    ${block('Мои группы ОГЭ и ЕГЭ', '', all.exam)}
-    ${block('Указано раньше', '', stale)}
-    <div class="sheet-actions"><button type="button" class="btn" data-cab="edit-groups">Отмена</button><button type="button" class="btn btn-primary" data-cab="save-groups">Сохранить</button></div>
-  </div>`;
+function cabinetGroupEditor() {
+  return assignmentEditorHTML(cabinet.draft, cabinet.open)
+    + '<div class="sheet-actions"><button type="button" class="btn" data-cab="edit-groups">Отмена</button><button type="button" class="btn btn-primary" data-cab="save-groups">Сохранить</button></div>';
 }
+trackAssignments(cabinetEl('cabinet-body'), () => cabinet.draft, { add: s => cabinet.open.add(s), delete: s => cabinet.open.delete(s) });
+cabinetEl('cabinet-body').addEventListener('input', event => { if (event.target.closest('form')) cabinet.dirty = true; });
 
 function bindCabinetForms(box) {
   box.querySelector('#cabinet-name').onsubmit = event => {
@@ -197,18 +199,22 @@ function bindCabinetForms(box) {
 
 cabinetEl('cabinet-body').addEventListener('click', event => {
   const action = event.target.closest('[data-cab]')?.dataset.cab;
-  if (action === 'edit-groups') { cabinet.editing = !cabinet.editing; cabinetNote(''); renderCabinet(); }
-  else if (action === 'save-groups') {
-    const button = event.target.closest('button');
-    const chosen = [...cabinetEl('cabinet-body').querySelectorAll('.group-editor input:checked')].map(i => i.value);
+  if (action === 'edit-groups') {
+    cabinet.editing = !cabinet.editing;
+    cabinet.draft = cabinet.editing ? assignmentDraft(staffGroups()) : null;
+    cabinet.open = new Set();
+    cabinetNote(''); renderCabinet();
+  } else if (action === 'save-groups') {
+    const button = event.target.closest('button'), chosen = [...cabinet.draft].sort(sortRu);
     cabPerform(button, async () => {
-      await callJournal('my_groups_set', { p_groups: chosen });
-      staffProfile.groups = chosen;
-      cabinet.editing = false;
+      cabinet.saving = true;
+      try { await callJournal('my_groups_set', { p_groups: chosen }); staffProfile.groups = chosen; }
+      finally { cabinet.saving = false; }
+      cabinet.editing = false; cabinet.draft = null;
       app.allClasses = false;
       refreshReminders();
       renderCabinet();
-      cabinetNote(chosen.length ? 'Сохранено. Ваши классы и предметы теперь первыми в журнале.' : 'Сохранено.');
+      cabinetNote(chosen.length ? 'Сохранено. ' + assignmentLabels(chosen).join('; ') + '.' : 'Сохранено.');
     });
   }
 });
@@ -228,14 +234,20 @@ function scheduleSeries(sheets) {
     .sort((a, b) => sortRu(assignKey(a.sheet), assignKey(b.sheet)) || sortRu(a.sheet.subject, b.sheet.subject));
 }
 
-function scheduleEditorHTML(series) {
+/** Нажатые, но ещё не сохранённые дни: ключ предмета → дни. Перерисовка экрана их не сбрасывает. */
+const scheduleDraft = {};
+
+/** confirmable(sheet) — чьё угаданное расписание можно подтвердить кнопкой «Сохранить», не нажимая дни. */
+function scheduleEditorHTML(series, confirmable = () => false) {
   if (!series.length) return '<p class="muted">Здесь пока нет предметов.</p>';
   const days = lessonWeekdays();
   return `<div class="schedule-editor">
     ${series.map(({ key, sheet }) => {
-      const chosen = days.get(key) || new Set(), explicit = Object.hasOwn(lessonSchedule, key);
-      return `<div class="schedule-row" data-key="${escapeHTML(key)}" data-explicit="${explicit}">
-        <div class="manage-text"><strong>${escapeHTML(lessonLabel(sheet))}</strong><small>${explicit ? 'указано' : chosen.size ? 'угадано по отметкам — проверьте' : 'не указано'}</small></div>
+      const touched = Object.hasOwn(scheduleDraft, key), explicit = Object.hasOwn(lessonSchedule, key);
+      const chosen = touched ? new Set(scheduleDraft[key]) : days.get(key) || new Set();
+      const guess = !explicit && !touched && chosen.size > 0;
+      return `<div class="schedule-row" data-key="${escapeHTML(key)}" data-confirmable="${guess && confirmable(sheet)}">
+        <div class="manage-text"><strong>${escapeHTML(lessonLabel(sheet))}</strong><small>${touched ? 'не сохранено' : explicit ? 'указано' : guess ? 'угадано по отметкам — проверьте' : 'не указано'}</small></div>
         <div class="weekday-set" role="group" aria-label="Дни уроков: ${escapeHTML(lessonLabel(sheet))}">${SCHEDULE_DAYS.map(([n, label]) => `<button type="button" class="weekday ${chosen.has(n) ? 'on' : ''}" data-weekday="${n}" aria-pressed="${chosen.has(n)}">${label}</button>`).join('')}</div>
       </div>`;
     }).join('')}
@@ -243,34 +255,35 @@ function scheduleEditorHTML(series) {
   </div>`;
 }
 
-/** Кнопки дней и сохранение. note — куда писать результат. */
+const rowDays = row => [...row.querySelectorAll('.weekday.on')].map(b => Number(b.dataset.weekday));
+/** Кнопки дней и сохранение. note — куда писать результат. Отправляем только то, что изменил этот сотрудник. */
 function bindScheduleEditor(box, note, after) {
   box.addEventListener('click', event => {
     const day = event.target.closest('[data-weekday]');
     if (day) {
-      const on = !day.classList.contains('on');
+      const on = !day.classList.contains('on'), row = day.closest('.schedule-row');
       day.classList.toggle('on', on);
       day.setAttribute('aria-pressed', String(on));
-      day.closest('.schedule-row').dataset.touched = 'true';
+      scheduleDraft[row.dataset.key] = rowDays(row);
+      row.querySelector('small').textContent = 'не сохранено';
       return;
     }
     const save = event.target.closest('[data-save-schedule]');
     if (!save) return;
-    const items = [...box.querySelectorAll('.schedule-row')].map(row => ({
-      key: row.dataset.key, explicit: row.dataset.explicit === 'true', touched: row.dataset.touched === 'true',
-      weekdays: [...row.querySelectorAll('.weekday.on')].map(b => Number(b.dataset.weekday)),
-    })).filter(item => item.weekdays.length || item.explicit || item.touched);
+    const items = [...box.querySelectorAll('.schedule-row')]
+      .filter(row => Object.hasOwn(scheduleDraft, row.dataset.key) || row.dataset.confirmable === 'true')
+      .map(row => ({ key: row.dataset.key, weekdays: rowDays(row) }));
     save.disabled = true;
     (async () => {
       try {
-        if (!items.length) { note('Отметьте дни уроков.'); return; }
-        await callJournal('schedule_set', { p_items: items.map(({ key, weekdays }) => ({ key, weekdays })) });
-        for (const item of items) lessonSchedule[item.key] = item.weekdays;
+        if (!items.length) { note('Всё уже сохранено. Чтобы изменить расписание, нажмите на дни.'); return; }
+        await callJournal('schedule_set', { p_items: items });
+        for (const item of items) { lessonSchedule[item.key] = item.weekdays; delete scheduleDraft[item.key]; }
         refreshReminders();
-        note('Расписание сохранено: ' + items.length + ' ' + plural(items.length, 'предмет', 'предмета', 'предметов') + '.');
         after?.();
+        note('Расписание сохранено: ' + items.length + ' ' + plural(items.length, 'предмет', 'предмета', 'предметов') + '.');
       } catch (error) {
-        note(/schedule_set|function|schema cache/i.test(error.message) ? 'Расписание заработает после обновления базы. Сообщите администратору.' : error.message, true);
+        note(/schedule_set|schema cache/i.test(error.message) ? 'Расписание заработает после обновления базы. Сообщите администратору.' : 'Не сохранилось: ' + error.message + ' Выбранные дни остались на экране — нажмите «Сохранить» ещё раз.', true);
       } finally { save.disabled = false; }
     })();
   });

@@ -9,7 +9,12 @@ const INVITES_ENABLED = true; // ссылки создаёт функция Supa
 const journalCloud = DEMO_MODE ? null : supabase.createClient(
   SUPABASE_URL,
   SUPABASE_PUBLISHABLE_KEY,
-  { auth: { storage: sessionStorage, storageKey: 'masters-journal-auth' } },
+  {
+    // Сеанс у каждой вкладки свой, поэтому общая блокировка вкладок не нужна:
+    // из-за неё одна зависшая вкладка могла остановить вход во всех остальных.
+    auth: { storage: sessionStorage, storageKey: 'masters-journal-auth', lock: (_name, _timeout, run) => run() },
+    global: { fetch: journalFetch },
+  },
 );
 let staffId = null;
 let staffRole = null;
@@ -20,7 +25,7 @@ const ROLE_NAMES = { admin: 'Администратор', curator: 'Курато
 async function callJournal(procedure, args = {}) {
   if (DEMO_MODE) return demoBackend.call(procedure, args);
   const { data, error } = await journalCloud.rpc(procedure, args);
-  if (error) throw new Error(error.message || 'Не удалось связаться с журналом.');
+  if (error) throw new Error(isNetworkError(error) ? NET_MESSAGE : error.message || 'Не удалось связаться с журналом.');
   if (data === null && procedure === 'attendance_changes' && staffId) location.reload();
   if (data === null) throw new Error('У этой учётной записи пока нет доступа к журналу.');
   return data;
@@ -31,6 +36,7 @@ async function loadAsset(name) {
   if (DEMO_MODE) return demoBackend.asset(name);
   const path = name === 'journal' ? 'journal.json.gz' : 'workbook.xlsx';
   const { data, error } = await journalCloud.storage.from('journal').download(path);
+  if (error && isNetworkError(error.originalError || error)) throw new Error(NET_MESSAGE);
   if (error) throw new Error(name === 'journal' ? 'Не удалось загрузить журнал из хранилища.' : 'Не удалось загрузить исходную книгу Excel.');
   if (name === 'journal') return new Response(data.stream().pipeThrough(new DecompressionStream('gzip')));
   return new Response(data);
@@ -170,6 +176,7 @@ function authError(error) {
     email_address_invalid: 'Проверьте написание почты.',
     email_address_not_authorized: 'Почтовая служба проекта пока не отправляет письма на этот адрес. Обратитесь к администратору.',
   };
+  if (isNetworkError(error)) return 'Нет связи с сервером журнала. Проверьте интернет или попробуйте другую сеть — например, раздайте интернет с телефона.';
   return messages[error.code] || 'Запрос не выполнен. Проверьте соединение и повторите попытку.';
 }
 

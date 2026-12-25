@@ -14,17 +14,13 @@ function availableSheets(kind = app.kind, quarter = app.quarter) {
 }
 const groupKey = sheet => (sheet.kind === 'exam' ? sheet.exam : sheet.cls);
 
-/* Учитель-предметник: закреплён предмет («Предмет · География») — в классах 5–11
-   журнал сразу показывает только его предмет, а он выбирает класс. */
-const SUBJECT_PREFIX = 'Предмет · ';
-const mySubjects = () => staffGroups().filter(k => k.startsWith(SUBJECT_PREFIX)).map(k => k.slice(SUBJECT_PREFIX.length));
+/* Учитель-предметник: в классах 5–11 журнал сразу показывает только его предметы и классы. */
 const subjectFocus = () => app.kind === 'class' && !app.allClasses && !app.training && mySubjects().length > 0;
 /** Листы, которые видит учитель в журнале (с учётом его предметов). */
 function journalSheets() {
   const items = availableSheets();
   if (!subjectFocus()) return items;
-  const subjects = new Set(mySubjects()), mine = new Set(staffGroups());
-  const focused = items.filter(s => subjects.has(s.subject) || mine.has(groupKey(s)));
+  const keys = staffKeys(), focused = items.filter(s => ownsSheet(s, keys));
   return focused.length ? focused : items;
 }
 const sortRu = (a, b) => a.localeCompare(b, 'ru', { numeric: true });
@@ -53,7 +49,7 @@ function focusDay(sheet, index) {
 function selectJournal(resetWeek = true) {
   const items = journalSheets();
   const groups = groupsOf(items);
-  if (!groups.includes(app.group)) app.group = staffGroups().map(k => k.split(' · ')[0]).find(g => groups.includes(g)) || groups[0] || '';
+  if (!groups.includes(app.group)) app.group = staffKeys().map(k => k.split(' · ')[0]).find(g => groups.includes(g)) || groups[0] || '';
   const choices = items.filter(s => groupKey(s) === app.group);
   if (!choices.some(s => s.id === app.journal)) app.journal = choices[0]?.id || '';
   const s = currentSheet();
@@ -72,6 +68,7 @@ function setView(view) {
   const entering = view === 'admin' && app.view !== 'admin';
   app.view = view;
   renderAll();
+  if (view === 'cabinet') refreshCabinet();
   if (entering) showPanel(activePanel).catch(e => note(e.message));
   window.scrollTo({ top: 0 });
 }
@@ -97,7 +94,7 @@ function renderAll() {
   if (!loaded) return;
   if (app.view === 'admin' || app.view === 'cabinet') {
     $('#empty-state').hidden = true; $('#journal-view').hidden = true;
-    if (app.view === 'cabinet') renderCabinet();
+    if (app.view === 'cabinet' && !cabinetBusy()) renderCabinet();
     return;
   }
   if (app.view === 'stats') { $('#empty-state').hidden = true; renderStats(); return; }
@@ -109,7 +106,7 @@ function renderGroups() {
   const box = $('#groups');
   if (!app.journals.length) { box.replaceChildren(); return; }
   const groups = groupsOf(app.view === 'journal' ? journalSheets() : availableSheets());
-  const mineKeys = staffGroups(), isMine = g => mineKeys.some(k => k === g || k.startsWith(g + ' · '));
+  const mineKeys = staffKeys(), isMine = g => mineKeys.some(k => k === g || k.startsWith(g + ' · '));
   const mine = new Set(groups.filter(isMine));
   box.innerHTML = (app.view === 'stats' ? `<button class="chip ${app.group === '' ? 'active' : ''}" data-group="">Все</button>` : '')
     + groups.map(g => `<button class="chip ${g === app.group ? 'active' : ''} ${mine.has(g) ? 'mine' : ''}" data-group="${escapeHTML(g)}" ${mine.has(g) ? 'title="Ваш класс"' : ''}>${mine.has(g) ? '<i class="mine-dot" aria-hidden="true"></i>' : ''}${escapeHTML(g)}</button>`).join('')

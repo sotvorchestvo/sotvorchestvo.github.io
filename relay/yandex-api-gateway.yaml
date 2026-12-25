@@ -1,0 +1,25 @@
+# Посредник для журнала в Yandex Cloud (API Gateway): передаёт запросы в Supabase как есть.
+# Ключей и данных здесь нет — доступ по-прежнему проверяет сам сервер журнала.
+openapi: 3.0.0
+info:
+  title: Masters journal relay
+  version: 1.0.0
+paths:
+  /{path+}:
+    x-yc-apigateway-any-method:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://cygnwunhnmfyoymioufw.supabase.co/{path}
+        query:
+          '*': '*'
+        headers:
+          '*': '*'
+          Host: cygnwunhnmfyoymioufw.supabase.co
+        omitEmptyHeaders: true
+        omitEmptyQueryParameters: true
+      parameters:
+        - name: path
+          in: path
+          required: false
+          schema:
+            type: string

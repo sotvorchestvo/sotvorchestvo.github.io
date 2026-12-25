@@ -9,26 +9,29 @@
 <link rel="icon" type="image/png" href="sotvorchestvo-brics-2026.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
+<link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="style.css?v=2.4">
 <script>try{var t=localStorage.getItem('masters-journal-theme');document.documentElement.dataset.theme=t||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');}catch(e){}</script>
-<script src="jszip.min.js" defer></script>
-<script src="supabase-2.49.8.js" defer></script>
-<script src="core.js" defer></script>
-<script src="demo.js" defer></script>
-<script src="cloud.js" defer></script>
-<script src="sync.js" defer></script>
-<script src="excel.js" defer></script>
-<script src="journal.js" defer></script>
-<script src="stats.js" defer></script>
-<script src="curators.js" defer></script>
-<script src="tour.js" defer></script>
-<script src="import.js" defer></script>
-<script src="manage.js" defer></script>
-<script src="admin.js" defer></script>
-<script src="cabinet.js" defer></script>
-<script src="report.js" defer></script>
-<script src="app.js" defer></script>
+<script>setTimeout(function(){if(window.journalApp)return;var t=document.getElementById('load-title'),d=document.getElementById('load-description'),r=document.getElementById('retry-load');if(!t)return;t.textContent='Журнал не запустился';d.textContent='Не загрузились файлы сайта или браузер устарел. Нажмите «Повторить». Если не поможет, обновите браузер или откройте журнал в другом.';r.hidden=false;r.onclick=function(){location.reload();};},30000);</script>
+<script src="jszip.min.js?v=2.4" defer></script>
+<script src="supabase-2.49.8.js?v=2.4" defer></script>
+<script src="core.js?v=2.4" defer></script>
+<script src="demo.js?v=2.4" defer></script>
+<script src="net.js?v=2.4" defer></script>
+<script src="cloud.js?v=2.4" defer></script>
+<script src="sync.js?v=2.4" defer></script>
+<script src="excel.js?v=2.4" defer></script>
+<script src="assign.js?v=2.4" defer></script>
+<script src="journal.js?v=2.4" defer></script>
+<script src="stats.js?v=2.4" defer></script>
+<script src="curators.js?v=2.4" defer></script>
+<script src="tour.js?v=2.4" defer></script>
+<script src="import.js?v=2.4" defer></script>
+<script src="manage.js?v=2.4" defer></script>
+<script src="admin.js?v=2.4" defer></script>
+<script src="cabinet.js?v=2.4" defer></script>
+<script src="report.js?v=2.4" defer></script>
+<script src="app.js?v=2.4" defer></script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
